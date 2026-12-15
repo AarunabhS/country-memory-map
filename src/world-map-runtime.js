@@ -349,6 +349,7 @@ const svg = document.getElementById("map");
     }
 
     function setMessage(text, type = "") {
+      form.closest("section")?.classList?.remove("wrong-answer");
       message.textContent = text;
       message.className = `message ${type}`.trim();
       latestFeedback = Object.freeze({ sequence: ++feedbackSequence, message: String(text), kind: type || "info" });
@@ -556,9 +557,11 @@ const svg = document.getElementById("map");
       const factor = gesture.distance ? Math.max(0.1, Math.hypot(a.x - b.x, a.y - b.y) / gesture.distance) : 1;
       const w = Math.max(20, Math.min(width, gesture.box.w / factor));
       const h = Math.max(11, Math.min(height, gesture.box.h * w / gesture.box.w));
-      const screenX = Math.max(0, Math.min(1, (midX - rect.left) / Math.max(1, rect.width)));
-      const screenY = Math.max(0, Math.min(1, (midY - rect.top) / Math.max(1, rect.height)));
-      setViewBox({ x: gesture.point.x - screenX * w, y: gesture.point.y - screenY * h, w, h }, true);
+      // SVG uses xMidYMid meet. The empty margins have the same scale as the map.
+      const units = Math.max(w / Math.max(1, rect.width), h / Math.max(1, rect.height));
+      const x = gesture.point.x - w / 2 - (midX - rect.left - rect.width / 2) * units;
+      const y = gesture.point.y - h / 2 - (midY - rect.top - rect.height / 2) * units;
+      setViewBox({ x, y, w, h }, true);
     }
     function stopPan(event) {
       pointers.delete(event.pointerId);
@@ -712,6 +715,7 @@ const svg = document.getElementById("map");
 
     function playAnimation(element, className) {
       element.classList.remove(className);
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
       void element.getBoundingClientRect();
       element.classList.add(className);
       element.addEventListener("animationend", () => element.classList.remove(className), { once: true });
@@ -753,7 +757,8 @@ const svg = document.getElementById("map");
       refreshFoundStyles();
       updateScore();
       if (entry.isCountry) {
-        setMessage(alreadyFound ? `${name} was already marked.` : `Marked ${name}.`, "good");
+        setMessage(alreadyFound ? `${name} already found. Try another country.` : `Marked ${name}.`, "good");
+        if (alreadyFound) message.classList.add("duplicate");
       } else {
         const sovereign = entry.feature.properties.SOVEREIGNT;
         const note = sovereign && sovereign !== name ? `, part of ${sovereign}` : "";
@@ -794,6 +799,7 @@ const svg = document.getElementById("map");
           : `Marked ${record.name}${roleText}, ${record.country}.`,
         "good"
       );
+      if (alreadyFound) message.classList.add("duplicate");
       celebrateCountry(record.countryId);
       notifyFreeMapSelection(record.countryId);
     }
@@ -877,6 +883,7 @@ const svg = document.getElementById("map");
     }
 
     function stopVoiceInput(reason = "cancelled") {
+      const wasActive = isListening || recognition?.active;
       if (recognition?.active) {
         try { recognition.abort(); } catch {}
       }
@@ -886,7 +893,7 @@ const svg = document.getElementById("map");
       voiceButton.setAttribute("aria-pressed", "false");
       voiceButton.setAttribute("aria-label", quizMode === "capitals" ? "Say capital name" : "Say country name");
       voiceButton.textContent = "Speak";
-      if (reason === "cancelled") {
+      if (wasActive && reason === "cancelled") {
         setMessage("Microphone stopped. Press Speak to try again or type your answer.");
       }
     }
@@ -1193,6 +1200,7 @@ const svg = document.getElementById("map");
           "data-capital-id": capitalId,
           "data-country-id": countryId,
           "data-continent-name": countryRecord.continent,
+          role: "img",
           "aria-label": `${capital.name}, ${capital.role} of ${capital.country}`
         });
         const title = makeSvgElement("title");
@@ -1271,6 +1279,7 @@ const svg = document.getElementById("map");
           "data-region-id": id,
           "data-region-name": name,
           "data-continent-name": continent,
+          role: "img",
           "aria-label": westernSahara
             ? "Western Sahara, United Nations Non-Self-Governing Territory; not a quiz country"
             : adminName(feature) === "Somaliland"
@@ -1375,11 +1384,8 @@ const svg = document.getElementById("map");
       if (handled !== "pending") input.value = "";
     });
 
-    markButton.addEventListener("touchend", event => {
-      event.preventDefault();
-      form.requestSubmit(markButton);
-    }, { passive: false });
-
+    // The native submit button supports keys and taps. A cancelled drag must
+    // not trigger a second submission through a raw touchend handler.
     function ensureInputVisible() {
       if (window.innerWidth <= 768) {
         setTimeout(() => {

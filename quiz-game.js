@@ -77,7 +77,7 @@
           </button>
         </div>
 
-        <div id="quizHintCard" class="quiz-hint-card" hidden role="status" aria-live="polite"></div>
+        <div id="quizHintCard" class="quiz-hint-card" hidden></div>
 
         <div id="quizFactCard" class="quiz-fact-card" hidden role="region" aria-label="Did you know?">
           <div class="quiz-fact-header">
@@ -283,6 +283,8 @@
       wrongAttempts: 0
     };
 
+    currentRound.history.push(currentRound.current);
+
     // Update Meta & Headings
     ui.tierBadge.className = `quiz-badge tier-${q.tier}`;
     ui.tierBadge.textContent = q.tier.toUpperCase();
@@ -374,7 +376,7 @@
 
     if (currentQ.foundIsos.has(iso)) {
       emit({ type: 'duplicate', countryId: country.country_id });
-      setMessage(`“${country.canonical_name}” was already found!`, 'pending');
+      setMessage(`“${country.canonical_name}” was already found!`, 'duplicate');
       return true;
     }
 
@@ -430,7 +432,7 @@
     ui.hintCard.innerHTML = `<strong>Hint:</strong> ${currentQ.data.hint || 'No specific hint available for this question.'}`;
     ui.hintButton.disabled = true;
 
-    setMessage('Hint revealed (−25 pts)', 'pending');
+    setMessage(`Hint · ${currentQ.data.hint || 'Look again at the category.'} (−25 pts)`, 'hint');
     updateHUD();
   }
 
@@ -500,9 +502,13 @@
     const accuracy = totalQuestions > 0 ? Math.round((r.correctCount / totalQuestions) * 100) : 0;
     const totalTime = Math.floor((Date.now() - roundStartTime) / 1000);
 
+    const review = r.history.filter(q => !q.complete).map(q => ({
+      prompt: q.data.prompt,
+      answers: q.data.accepted.filter(iso => !q.foundIsos.has(iso)).map(iso => countriesByIso.get(iso)?.canonical_name || iso)
+    }));
     emit({ type: 'end', result: { config: { ...roundConfig }, endedAt: new Date().toISOString(), reason,
       score: r.score, correct: r.correctCount, wrong: totalQuestions - r.correctCount, total: totalQuestions,
-      incorrectAttempts: r.wrongAttempts, accuracy, bestStreak: r.bestStreak, elapsedTime: totalTime,
+      review, incorrectAttempts: r.wrongAttempts, accuracy, bestStreak: r.bestStreak, elapsedTime: totalTime,
       averageResponseTime: r.answerTimes.length ? r.answerTimes.reduce((a, b) => a + b, 0) / r.answerTimes.length : null,
       fastestAnswer: r.answerTimes.length ? Math.min(...r.answerTimes) : null,
       strongestRegion: null, weakestRegion: null, missedCountries: [], mistakes: [], questionHistory: [],

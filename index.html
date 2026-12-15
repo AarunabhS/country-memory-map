@@ -1,74 +1,141 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-polish>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#0a1515">
+  <meta name="description" content="Learn 195 countries through flags, capitals and maps. Play the Daily Five, practise solo or open a private room for up to nine players.">
+  <link rel="icon" href="public/compass.svg" type="image/svg+xml">
   <title>Country Memory Map</title>
   <link rel="stylesheet" href="world-map.css">
   <link rel="stylesheet" href="game.css?v=20260912-desktop-viewport1">
   <link rel="stylesheet" href="flag-game.css?v=20260911-mobile-viewport2">
   <link rel="stylesheet" href="multiplayer.css?v=20260913-fast-flags">
   <link rel="stylesheet" href="player-profile.css?v=20260911-mobile-viewport2">
-  <link rel="stylesheet" href="game-shell.css?v=20260923-orbital8">
+  <link rel="stylesheet" href="game-shell.css?v=20261215">
   <link rel="stylesheet" href="quiz-game.css?v=20260911-mobile-viewport2">
-  <link rel="stylesheet" href="app.css?v=20260923-orbital8">
+  <link rel="stylesheet" href="daily.css?v=20261215">
+  <link rel="stylesheet" href="app.css?v=20261215">
+  <link rel="stylesheet" href="challenges.css?v=20261215">
+  <link rel="stylesheet" href="polish.css?v=20261215">
 </head>
 <body>
   <main class="app" data-page="home">
     <nav class="app-nav" aria-label="Main navigation">
-      <a class="app-brand" href="?"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="40" cy="40" r="27"/><ellipse cx="40" cy="40" rx="12" ry="27"/><path d="M14 32h52M14 48h52M40 13v54"/></svg></span><span>COUNTRY<br><strong>MEMORY MAP</strong></span></a>
-      <span class="nav-edition">THE GEOGRAPHY ARCADE</span>
-      <a class="home-library-link" href="#gameLibrary">The games <span aria-hidden="true">↗</span></a>
+      <a class="app-brand" href="?" aria-label="Country Memory Map home"><img src="public/compass.svg" width="36" height="36" alt=""><span>Country <strong>Memory Map</strong></span></a>
+      <div class="home-links">
+        <a href="#gameLibrary" id="navPlay">Play</a>
+        <button id="welcomeExplore" type="button">Explore<span> map</span></button>
+        <button id="navFriends" type="button">Friends</button>
+        <button id="homePlayer" type="button" aria-haspopup="dialog" aria-label="Player profile" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>
+          <span>Profile</span>
+        </button>
+      </div>
       <button id="appHome" type="button">Home</button><button id="exitRoom" type="button" hidden>Leave room</button>
     </nav>
     <section id="welcome" aria-labelledby="welcomeTitle">
       <div class="welcome-hero">
         <div class="welcome-copy">
-          <p class="eyebrow"><span class="status-spark" aria-hidden="true"></span> A SMALL PLANET. A BIG PLAYGROUND.</p>
-          <h1 id="welcomeTitle">Know your<br>world.<br><em>Own the game.</em></h1>
-          <p class="welcome-description">A little curiosity. A competitive streak.<br>Turn what you know into your next big win.</p>
-          <button id="welcomeFriends" class="primary-button" type="button">Play with friends <span aria-hidden="true">↗</span></button>
-          <p class="welcome-note">2–9 players <span aria-hidden="true">/</span> Private rooms <span aria-hidden="true">/</span> No sign-up</p>
-          <div class="welcome-secondary"><button id="welcomeSolo" type="button">Play solo <span aria-hidden="true">→</span></button><button id="welcomeExplore" type="button">Just explore <span aria-hidden="true">↗</span></button></div>
+          <p class="eyebrow"><span aria-hidden="true"></span>Geography arcade</p>
+          <h1 id="welcomeTitle" tabindex="-1">Know your<br><em>world.</em></h1>
+          <p class="welcome-description">Master the flags, capitals and shapes of 195 countries. Play on your own or race your friends.</p>
+          <div class="play-actions">
+            <button id="welcomeSolo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M5 4Q5 2 7 3L21 11Q23 12 21 13L7 21Q5 22 5 20Z"/></svg>Play solo</button>
+            <button id="welcomeFriends" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 5 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 7m2 3q4 1 4 5"/></svg>Play with friends</button>
+          </div>
+          <a id="quickPlay" href="?game=flag-match" data-quick-game="flag-match">
+            <span class="quick-label">Quick Play</span><strong>Flag Match</strong><span aria-hidden="true">↗</span>
+          </a>
+          <button id="dailyStart" type="button" aria-haspopup="dialog">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" stroke="none" d="M18 1 4 19h10l-1 12 15-19H17z"/></svg>
+            <span><strong id="dailyTitle">Daily Five</strong><small id="dailyCaption">5 questions · A new mix every day</small></span>
+            <span id="dailyDots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <span aria-hidden="true">→</span>
+          </button>
+          <p id="homeNotice" role="status" hidden></p>
         </div>
         <div class="welcome-orbit">
-          <div class="orbit-ring orbit-ring-one" aria-hidden="true"></div><div class="orbit-ring orbit-ring-two" aria-hidden="true"></div>
-          <span class="orbit-coordinate" aria-hidden="true">YOUR NEXT CHALLENGE<br>IS A WORLD AWAY.</span>
-          <canvas id="welcomeGlobe" aria-label="Earth with country borders. Drag to rotate. Use arrow keys to rotate and plus or minus to zoom." tabindex="0"></canvas>
-          <div class="orbit-badge"><span class="status-spark" aria-hidden="true"></span><span><strong>195</strong> countries. Endless discovery.</span></div>
-          <p class="orbit-instruction">DRAG TO EXPLORE <span aria-hidden="true">↔</span></p>
+          <div class="orbit-lines" aria-hidden="true"></div>
+          <canvas id="welcomeGlobe" tabindex="0" aria-label="Interactive globe. Tap a country or drag to rotate. Use left and right arrows to rotate, Enter to select the centre, plus or minus to zoom, and Home to reset."></canvas>
+          <button type="button" id="globePause" aria-label="Pause globe rotation" title="Pause rotation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6v12m8-12v12"/></svg></button>
+          <div class="globe-zoom" role="group" aria-label="Globe zoom">
+            <button id="globePlus" type="button" aria-label="Zoom in on globe">+</button>
+            <button id="globeMinus" type="button" aria-label="Zoom out on globe">−</button>
+          </div>
+          <div class="country-spot" hidden>
+            <button id="spotOpen" type="button"><img alt="" width="44" height="30"><span aria-live="polite"><strong></strong><small></small></span><span aria-hidden="true">↗</span></button>
+            <button id="spotNext" type="button" aria-label="Show another country" title="Show another country"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3"/></svg></button>
+          </div>
+          <p class="orbit-tip">Drag to rotate · Tap a country</p>
         </div>
       </div>
       <section class="game-library" id="gameLibrary" aria-labelledby="libraryTitle">
-        <div class="library-heading"><div><p class="eyebrow">FIND YOUR COMPETITIVE EDGE</p><h2 id="libraryTitle">Pick your playground.</h2></div><span class="library-count">06 GAMES <span aria-hidden="true">↙</span></span></div>
+        <div class="library-heading"><h2 id="libraryTitle" tabindex="-1">Choose a game</h2>
+          <div class="game-filters" role="group" aria-label="Filter games">
+            <button type="button" data-filter="all" aria-pressed="true">All games</button>
+            <button type="button" data-filter="map" aria-pressed="false">Maps</button>
+            <button type="button" data-filter="flag" aria-pressed="false">Flags</button>
+            <button type="button" data-filter="quiz" aria-pressed="false">Trivia</button>
+          </div>
+        </div>
+        <div class="practice-links">
+          <span>Free practice</span>
+          <a href="?game=countries" data-game-link="countries">Countries <span aria-hidden="true">↗</span></a>
+          <a href="?game=capitals" data-game-link="capitals">Capitals <span aria-hidden="true">↗</span></a>
+        </div>
         <div class="mission-grid">
-          <a class="mission-card mission-conquest" href="?game=world-conquest" data-game-link="world-conquest">
-            <div class="mission-art"><span class="mission-number" aria-hidden="true">01 /</span><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="40" cy="40" r="27"/><ellipse cx="40" cy="40" rx="12" ry="27"/><path d="M14 32h52M14 48h52M40 13v54"/></svg><span class="mission-arrow" aria-hidden="true">↗</span></div>
-            <div class="mission-copy"><span class="mission-type">RECALL / ENDURANCE</span><h3>World Conquest</h3><p>Name the world. Own your streak.</p></div>
+          <a class="mission-card" href="?game=world-conquest" data-game-link="world-conquest" data-category="map">
+            <div class="mission-art" aria-hidden="true"><svg viewBox="0 0 144 108"><g transform="rotate(19 72 54)"><circle cx="72" cy="54" r="43"/><ellipse cx="72" cy="54" rx="19" ry="43"/><path d="M29 54h86M37 31q35 14 70 0M37 77q35-14 70 0"/></g><path class="white" d="m22 22 2 6 6 2-6 2-2 6-2-6-6-2 6-2zM119 68v12m-6-6h12"/></svg></div>
+            <div class="mission-copy"><h3>World Conquest</h3><p>Name as many countries as you can.</p></div><span aria-hidden="true">↗</span>
           </a>
-          <a class="mission-card mission-find" href="?game=find-country" data-game-link="find-country">
-            <div class="mission-art"><span class="mission-number" aria-hidden="true">02 /</span><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="40" cy="40" r="22"/><circle cx="40" cy="40" r="8"/><path d="M40 5v17m0 36v17M5 40h17m36 0h17"/></svg><span class="mission-arrow" aria-hidden="true">↗</span></div>
-            <div class="mission-copy"><span class="mission-type">MAP / PRECISION</span><h3>Find the Country</h3><p>Trust your instincts. Pin the place.</p></div>
+          <a class="mission-card" href="?game=find-country" data-game-link="find-country" data-category="map">
+            <div class="mission-art" aria-hidden="true"><svg viewBox="0 0 144 108"><path d="M19 43 50 26l42 13 32-15v56L92 95 50 82 19 96Z"/><path d="M50 26v56m42-43v56"/><path class="white" d="M76 72Q50 47 50 33a26 26 0 0 1 52 0Q102 47 76 72Z"/><circle cx="76" cy="33" r="10"/></svg></div>
+            <div class="mission-copy"><h3>Find the Country</h3><p>Find the named country on the map.</p></div><span aria-hidden="true">↗</span>
           </a>
-          <a class="mission-card mission-capital" href="?game=capital-clash" data-game-link="capital-clash">
-            <div class="mission-art"><span class="mission-number" aria-hidden="true">03 /</span><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 65h56M18 65V37h15v28m14 0V25h15v40M33 65V14h14v51M36 14l4-8 4 8M22 44h7m-7 8h7m22-18h7m-7 9h7M38 25h4m-4 10h4m-4 10h4"/></svg><span class="mission-arrow" aria-hidden="true">↗</span></div>
-            <div class="mission-copy"><span class="mission-type">CAPITALS / RECALL</span><h3>Capital Clash</h3><p>Big cities. Bigger brain energy.</p></div>
+          <a class="mission-card" href="?game=capital-clash" data-game-link="capital-clash" data-category="map">
+            <div class="mission-art" aria-hidden="true"><svg viewBox="0 0 144 108"><path d="M19 93h108M25 85h96M31 78h84M33 39v39h11V39m20 0v39h11V39m21 0v39h11V39M23 39h98v-6L72 10 23 33Z"/><circle class="white" cx="72" cy="27" r="4"/></svg></div>
+            <div class="mission-copy"><h3>Capital Clash</h3><p>Pair each capital with its country.</p></div><span aria-hidden="true">↗</span>
           </a>
-          <a class="mission-card mission-recall" href="?game=flag-recall" data-game-link="flag-recall">
-            <div class="mission-art"><span class="mission-number" aria-hidden="true">04 /</span><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20 70V12m1 3c14-12 25 12 42 0v31c-17 12-28-12-42 0"/></svg><span class="mission-arrow" aria-hidden="true">↗</span></div>
-            <div class="mission-copy"><span class="mission-type">FLAGS / MEMORY</span><h3>Flag Recall</h3><p>One flag. One country. You know it.</p></div>
+          <a class="mission-card" href="?game=flag-recall" data-game-link="flag-recall" data-category="flag">
+            <div class="mission-art" aria-hidden="true"><svg viewBox="0 0 144 108"><g transform="rotate(-12 72 54)"><path d="M36 95V12m1 4c30-17 42 18 77 0v48c-35 18-47-17-77 0Z"/><path class="white" d="m74 29 4 10 11 1-9 7 3 11-9-6-10 6 3-11-9-7 11-1z"/></g></svg></div>
+            <div class="mission-copy"><h3>Flag Recall</h3><p>See a flag and name its country.</p></div><span aria-hidden="true">↗</span>
           </a>
-          <a class="mission-card mission-match" href="?game=flag-match" data-game-link="flag-match">
-            <div class="mission-art"><span class="mission-number" aria-hidden="true">05 /</span><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="9" y="10" width="27" height="27" rx="5"/><rect x="44" y="10" width="27" height="27" rx="5"/><rect x="9" y="45" width="27" height="27" rx="5"/><path d="m47 57 9 9 17-20M15 23h15M22 16v14"/></svg><span class="mission-arrow" aria-hidden="true">↗</span></div>
-            <div class="mission-copy"><span class="mission-type">FLAGS / RECOGNITION</span><h3>Flag Match</h3><p>Four flags. Make the right call.</p></div>
+          <a class="mission-card" href="?game=flag-match" data-game-link="flag-match" data-category="flag">
+            <div class="mission-art" aria-hidden="true"><svg viewBox="0 0 144 108"><g transform="rotate(-9 72 54)"><rect x="20" y="15" width="46" height="35" rx="5"/><rect x="76" y="15" width="46" height="35" rx="5"/><rect x="20" y="60" width="46" height="35" rx="5"/><circle class="white" cx="43" cy="32" r="8"/><path d="M20 71h46M20 84h46M90 15v35m16-35v35"/><path class="white" stroke-width="6" d="m80 74 14 15 28-28"/></g></svg></div>
+            <div class="mission-copy"><h3>Flag Match</h3><p>Pick the right flag from four choices.</p></div><span aria-hidden="true">↗</span>
           </a>
-          <a class="mission-card mission-quiz" href="?game=geo-quiz" data-game-link="geo-quiz">
-            <div class="mission-art"><span class="mission-number" aria-hidden="true">06 /</span><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m40 6 9 23 25 11-25 10-9 24-10-24L6 40l24-11Z"/><circle cx="40" cy="40" r="8"/></svg><span class="mission-arrow" aria-hidden="true">↗</span></div>
-            <div class="mission-copy"><span class="mission-type">TRIVIA / DISCOVERY</span><h3>Geo Quiz</h3><p>Go beyond the obvious.</p></div>
+          <a class="mission-card" href="?game=geo-quiz" data-game-link="geo-quiz" data-category="quiz">
+            <div class="mission-art" aria-hidden="true"><svg viewBox="0 0 144 108"><path d="M58 77V66C25 39 49 12 72 12s47 27 14 54v11ZM59 86h26m-21 8h16M23 40h10m77 0h10M29 15l9 8m68 0 9-8M30 70l8-8m68 0 8 8"/><path class="white" d="M62 37c0-14 21-13 21-1 0 9-11 8-11 17m0 7v1" stroke-width="5"/></svg></div>
+            <div class="mission-copy"><h3>Geo Quiz</h3><p>Solve clues about places and people.</p></div><span aria-hidden="true">↗</span>
+          </a>
+          <a class="mission-card" href="?game=border-rush" data-game-link="border-rush" data-category="map" hidden>
+            <div class="mission-art" aria-hidden="true"><svg viewBox="0 0 144 108"><path d="M17 29 47 13l26 12 31-9 23 23-7 40-31 15-33-8-27 6-12-24 8-20Z"/><path class="white" d="m47 13 12 24 23 7-5 23 12 27M17 68l32-7 10-24m23 7 45-5"/><circle cx="50" cy="61" r="7"/><circle cx="82" cy="44" r="7"/></svg></div>
+            <div class="mission-copy"><h3>Border Rush</h3><p>Name every country across the border.</p></div><span aria-hidden="true">↗</span>
+          </a>
+          <a class="mission-card" href="?game=atlas-chain" data-game-link="atlas-chain" data-category="quiz" hidden>
+            <div class="mission-art" aria-hidden="true"><svg viewBox="0 0 144 108"><g transform="rotate(-26 72 54)"><rect x="11" y="34" width="71" height="40" rx="20"/><rect x="61" y="34" width="71" height="40" rx="20"/><path class="white" d="M45 54h54m-9-9 9 9-9 9"/><path d="m23 63 7-18 7 18m-11-7h9m73-10h11l-11 16h11"/></g></svg></div>
+            <div class="mission-copy"><h3>Atlas Chain</h3><p>Link countries by their last letter.</p></div><span aria-hidden="true">↗</span>
+          </a>
+          <a class="mission-card" href="?game=country-detective" data-game-link="country-detective" data-category="quiz" hidden>
+            <div class="mission-art" aria-hidden="true"><svg viewBox="0 0 144 108"><circle cx="60" cy="44" r="33"/><path d="m87 63 33 26q6 8-4 10L80 71"/><circle cx="60" cy="44" r="25"/><path class="white" d="M50 37c0-14 21-14 21 0 0 9-12 8-12 16m0 7v1" stroke-width="4"/></svg></div>
+            <div class="mission-copy"><h3>Country Detective</h3><p>Solve the mystery in five clues or fewer.</p></div><span aria-hidden="true">↗</span>
+          </a>
+          <a class="mission-card" href="?game=landmark-hunter" data-game-link="landmark-hunter" data-category="quiz" hidden>
+            <div class="mission-art" aria-hidden="true"><svg viewBox="0 0 144 108"><rect x="16" y="22" width="112" height="70" rx="11"/><path d="M46 22l6-11h39l6 11M27 22v-5h10v5"/><circle cx="72" cy="57" r="28"/><circle cx="72" cy="57" r="22"/><circle class="white" cx="111" cy="36" r="4"/><path class="white" d="m52 65 14-21 9 14 6-7 12 15"/></svg></div>
+            <div class="mission-copy"><h3>Landmark Hunter</h3><p>Find the country behind each photo.</p></div><span aria-hidden="true">↗</span>
+          </a>
+          <a class="mission-card" href="?game=globe-drop" data-game-link="globe-drop" data-category="map" hidden>
+            <div class="mission-art" aria-hidden="true"><svg viewBox="0 0 144 108"><circle cx="72" cy="56" r="40"/><ellipse cx="72" cy="56" rx="18" ry="40"/><path d="M37 36h70M32 56h80M37 76h70"/><path class="white" d="M72 5v26M72 80v22M20 56h28m48 0h28"/><circle class="white" cx="72" cy="56" r="11"/><circle cx="72" cy="56" r="3"/></svg></div>
+            <div class="mission-copy"><h3>Globe Drop</h3><p>Identify five places on the globe.</p></div><span aria-hidden="true">↗</span>
+          </a>
+          <a class="mission-card" href="?game=survival" data-game-link="survival" data-category="quiz" hidden>
+            <div class="mission-art" aria-hidden="true"><svg viewBox="0 0 144 108"><path d="M43 24C15 9 6 42 43 69l12-12M101 24c28-15 37 18 0 45L89 57"/><path d="M72 45C45 14 11 53 72 96c61-43 27-82 0-51Z"/><path class="white" d="M31 62h29l7-10 7 19 8-9h31"/></svg></div>
+            <div class="mission-copy"><h3>Survival</h3><p>Three lives. Five topics. How far can you go?</p></div><span aria-hidden="true">↗</span>
           </a>
         </div>
       </section>
-      <footer class="welcome-footer"><span>A world worth knowing.</span><span>Type it. Say it. Play it.</span></footer>
+      <footer class="welcome-footer"><span>Private rooms for 2–9 players</span><span>No account needed</span></footer>
     </section>
     <div class="topbar">
       <button type="button" id="openGames">Games</button>
@@ -78,14 +145,15 @@
         <button type="button" id="capitalModeButton" aria-pressed="false">Capitals</button>
       </div>
       <div class="score" id="score">0 found</div>
+      <button type="button" id="mapTools" aria-expanded="false" aria-controls="revealButton resetButton continentButtons">Tools</button>
       <button type="button" id="revealButton">Reveal names</button>
       <button type="button" id="resetButton">Reset</button>
     </div>
 
-    <div class="continentbar" id="continentButtons" aria-label="Choose continent"></div>
+    <div class="continentbar" id="continentButtons" role="group" aria-label="Choose continent"></div>
 
     <div class="map-shell">
-    <div class="zoom-controls" aria-label="Map zoom controls">
+    <div class="zoom-controls" role="group" aria-label="Map zoom controls">
       <button type="button" id="zoomOutButton" aria-label="Zoom out">-</button>
       <button type="button" id="zoomResetButton">Reset zoom</button>
       <button type="button" id="zoomInButton" aria-label="Zoom in or focus islands" title="Zoom in or focus an island group">+</button>
@@ -108,7 +176,7 @@
           <g id="labels"></g>
         </g>
       </svg>
-      <details class="legend-panel"><summary>Map key</summary><div class="legend" id="legend" aria-label="Continent colour legend"></div></details>
+      <details class="legend-panel"><summary>Map key</summary><div class="legend" id="legend" role="group" aria-label="Continent colour legend"></div></details>
     </div>
 
     <section class="control" aria-label="Country input">
@@ -123,6 +191,12 @@
     <div class="loading" id="loading">Loading map...</div>
   </main>
 
+  <section id="startupError" role="alert" hidden>
+    <h1>We couldn’t load the game</h1>
+    <p>Check your connection and try again. Reloading keeps your saved scores.</p>
+    <a href="">Reload game</a>
+  </section>
+  <noscript>Enable JavaScript to play Country Memory Map.</noscript>
   <dialog id="voiceDialog" class="voice-dialog" aria-labelledby="voiceDialogTitle">
     <div class="voice-dialog-content">
       <h2 id="voiceDialogTitle">Microphone Access</h2>
@@ -133,24 +207,33 @@
     </div>
   </dialog>
 
-  <script>window.COUNTRY_MEMORY_SINGLE_APP=true;</script>
+  <script>
+    window.COUNTRY_MEMORY_SINGLE_APP=true;
+    // Classic-script or module failure must never leave a page of dead buttons.
+    window.addEventListener('DOMContentLoaded', () => {
+      if (!document.querySelector('.app').hasAttribute('data-ready')) {
+        document.querySelector('.app').hidden = true;
+        document.getElementById('startupError').hidden = false;
+      }
+    });
+  </script>
   <script src="flag-data.js?v=20260908-flags1"></script>
-  <script src="game-core.js?v=20260923-defects3"></script>
+  <script src="game-core.js?v=20261215"></script>
   <script src="countries-data.js?v=20260910-mobile-perf2"></script>
   <script src="capitals-data.js"></script>
   <script src="voice-input.js?v=20260922-voice15"></script>
-  <script src="src/world-map-runtime.js?v=20260923-defects3"></script>
+  <script src="src/world-map-runtime.js?v=20261215"></script>
   <script src="country-borders.js"></script>
   <script src="game-data.js?v=20260908-flags1"></script>
-  <script src="game-map.js?v=20260910-mobile-perf2"></script>
+  <script src="game-map.js?v=20261215"></script>
   <script src="flag-component.js?v=20260908-flags1"></script>
   <script src="country-outline.js?v=20260908-flags1"></script>
-  <script src="multiplayer-config.js?v=20260913-friends1"></script>
-  <script src="player-system.js?v=20260923-defects3"></script>
+  <script src="multiplayer-config.js?v=20261215"></script>
+  <script src="player-system.js?v=20261215"></script>
   <script src="game-shell.js?v=20260910-recovery"></script>
-  <script src="game-ui.js?v=20260923-release3"></script>
+  <script src="game-ui.js?v=20261215"></script>
   <script src="multiplayer-service.js?v=20260913-fast-flags"></script>
-  <script src="multiplayer-ui.js?v=20260913-fast-flags"></script>
-  <script type="module" src="src/app.js?v=20260923-orbital8"></script>
+  <script src="multiplayer-ui.js?v=20261215"></script>
+  <script type="module" src="src/app.js?v=20261215"></script>
 </body>
 </html>

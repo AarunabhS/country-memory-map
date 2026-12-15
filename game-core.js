@@ -446,8 +446,30 @@
     }
   }
   class LocalProfile {
-    constructor(storage) { this.storage = storage; this.key = 'country-memory-profile-v1'; this.available = true; this.data = { bests: {}, recent: [], difficulty: 'medium', lastMode: { family: 'conquest', variant: 'relaxed' } }; try { const saved = JSON.parse(storage?.getItem(this.key) || 'null'); if (saved && typeof saved === 'object') { this.data.bests = saved.bests && typeof saved.bests === 'object' ? saved.bests : {}; this.data.recent = Array.isArray(saved.recent) ? saved.recent.slice(0, 20) : []; if (['easy','medium','hard','expert'].includes(saved.difficulty)) this.data.difficulty = saved.difficulty; if (MODES[saved.lastMode?.family]?.[saved.lastMode?.variant]) this.data.lastMode = saved.lastMode; } } catch { this.available = false; } }
-    persist() { try { if (!this.storage) throw new Error('No storage'); this.storage.setItem(this.key, JSON.stringify(this.data)); } catch { this.available = false; } }
+    constructor(storage) {
+      this.storage = storage;
+      this.key = 'country-memory-profile-v1';
+      this.available = Boolean(storage);
+      this.data = { bests: {}, recent: [], difficulty: 'medium', lastMode: { family: 'conquest', variant: 'relaxed' } };
+      try {
+        const raw = storage?.getItem(this.key);
+        if (raw == null) return;
+        const saved = JSON.parse(raw);
+        if (!saved || typeof saved !== 'object' || Array.isArray(saved)) { this.available = false; return; }
+        if (saved.bests && typeof saved.bests === 'object' && !Array.isArray(saved.bests)) this.data.bests = saved.bests;
+        else if (saved.bests != null) this.available = false;
+        if (Array.isArray(saved.recent)) this.data.recent = saved.recent.slice(0, 20);
+        else if (saved.recent != null) this.available = false;
+        if (['easy','medium','hard','expert'].includes(saved.difficulty)) this.data.difficulty = saved.difficulty;
+        const {family, variant} = saved.lastMode || {};
+        if (Object.hasOwn(MODES, family) && Object.hasOwn(MODES[family], variant)) this.data.lastMode = {family, variant};
+      } catch { this.available = false; }
+    }
+    persist() {
+      if (!this.available) return;
+      try { this.storage.setItem(this.key, JSON.stringify(this.data)); }
+      catch { this.available = false; }
+    }
     select(config) { this.data.difficulty = config.difficulty; this.data.lastMode = { family: config.family, variant: config.variant }; this.persist(); }
     record(result) {
       const c = result.config;

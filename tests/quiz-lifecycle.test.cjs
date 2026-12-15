@@ -51,6 +51,7 @@ test('Quiz reveal, hints, manual end and navigation retain honest partial result
   h.quiz.advanceQuestion();assert.equal(h.events.length,1,'cannot skip an unresolved category through Next');
   h.quiz.useHint();h.quiz.revealCurrentQuestion();h.quiz.advanceQuestion();h.quiz.handleText('Nepal');h.quiz.finish('manual');
   const r=h.events.find(e=>e.type==='end').result;assert.equal(r.correct,1);assert.equal(r.total,2);assert.equal(r.accuracy,50);assert.equal(r.hintsUsed,1);assert.equal(r.completed,false);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.review)),[{prompt:'Which flag?',answers:['Nepal']}]);
   assert.equal(h.manager.active.stats.gamesCompleted,0);
   h.start();h.quiz.deactivate('mode_change');
   assert.equal(h.events.filter(e=>e.type==='end').length,2);assert.equal(h.profile.data.recent.length,2);

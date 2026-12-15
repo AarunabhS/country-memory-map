@@ -3,3 +3,5 @@ start-map.command
 
 multiplayer-server/node_modules/
 multiplayer-server/dist/
+
+/dist/

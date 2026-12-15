@@ -8,6 +8,12 @@ export const GAME_ROUTES = Object.freeze({
   "flag-recall": Object.freeze({ slug: "flag-recall", kind: "solo", family: "flag", variant: "recall", label: "Flag Recall" }),
   "flag-match": Object.freeze({ slug: "flag-match", kind: "solo", family: "flag", variant: "match", label: "Flag Match" }),
   "geo-quiz": Object.freeze({ slug: "geo-quiz", kind: "solo", family: "quiz", variant: "trivia", label: "Geo Quiz" }),
+  "border-rush": Object.freeze({ slug: "border-rush", kind: "solo", family: "challenge", variant: "border-rush", label: "Border Rush", flag: "BORDER_RUSH_ENABLED" }),
+  "atlas-chain": Object.freeze({ slug: "atlas-chain", kind: "solo", family: "challenge", variant: "atlas-chain", label: "Atlas Chain", flag: "ATLAS_CHAIN_ENABLED" }),
+  "country-detective": Object.freeze({ slug: "country-detective", kind: "solo", family: "challenge", variant: "country-detective", label: "Country Detective", flag: "COUNTRY_DETECTIVE_ENABLED" }),
+  "landmark-hunter": Object.freeze({ slug: "landmark-hunter", kind: "solo", family: "challenge", variant: "landmark-hunter", label: "Landmark Hunter", flag: "LANDMARK_HUNTER_ENABLED" }),
+  "globe-drop": Object.freeze({ slug: "globe-drop", kind: "solo", family: "challenge", variant: "globe-drop", label: "Globe Drop", flag: "GLOBE_DROP_ENABLED" }),
+  "survival": Object.freeze({ slug: "survival", kind: "solo", family: "challenge", variant: "survival", label: "Survival", flag: "SURVIVAL_ENABLED" }),
   multiplayer: Object.freeze({ slug: "multiplayer", kind: "multiplayer", label: "Play with Friends" }),
 });
 
@@ -28,7 +34,7 @@ export function parseGameRoute(search = "") {
 
   if (!slug && room) return { route: { ...GAME_ROUTES.multiplayer, room }, canonical: false, reason: "room-ingress" };
   if (!slug) return { route: null, canonical: !hasRoom && !hasUnexpectedParam, reason: hasRoom ? "invalid-room" : hasUnexpectedParam ? "noncanonical-query" : "home" };
-  const definition = GAME_ROUTES[slug];
+  const definition = Object.hasOwn(GAME_ROUTES, slug) ? GAME_ROUTES[slug] : null;
   if (!definition) return { route: null, canonical: false, reason: "unknown-game" };
   if (definition.kind !== "multiplayer" && hasRoom) return { route: null, canonical: false, reason: "room-without-multiplayer" };
   if (definition.kind === "multiplayer" && hasRoom && !room) return { route: { ...definition }, canonical: false, reason: "invalid-room" };

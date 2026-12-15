@@ -1,5 +1,10 @@
 (function(){
- function boot(){if(!window.gameController)return setTimeout(boot,100);
+ function boot(){
+ if(!window.FriendService)return;
+ if(!window.gameController){
+   if(!window.COUNTRY_MEMORY_SINGLE_APP)window.addEventListener('mapready',boot,{once:true});
+   return;
+ }
  const app=document.querySelector('.app');let panel=document.createElement('section');panel.id='friendsPanel';panel.hidden=true;panel.setAttribute('aria-label','Play with friends');app.append(panel);
  const menu=document.querySelector('.game-choices');const entry=document.createElement('button');entry.type='button';entry.id='playFriends';entry.textContent='Play With Friends ↗';menu.before(entry);
  const board=document.createElement('details');board.id='liveBoard';board.hidden=true;board.innerHTML='<summary>LIVE STANDINGS</summary><div id="liveRows"></div>';document.querySelector('.map-shell').append(board);

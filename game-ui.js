@@ -23,6 +23,8 @@
     let remote = null, remoteKey = null, lastRemoteEvent = null, remoteSubmission = null, soloReplay = null, queuedText = null, queuedCountry = null, hostNavigationHandler = null;
     let family = profile.data.lastMode.family, lastConfig = null, result = null, platform = true, feedbackTimer, startToken = 0, suppressResults = false;
     let hostedGame = false;
+    // Only the routed solo session owns input, the deadline and results while mounted.
+    let challenge = null;
     app.insertAdjacentHTML('afterbegin', `
       <header class="platform-header"><div><span class="brand-kicker">COUNTRY MEMORY MAP</span><h1 id="gameTitle">Choose your game</h1></div><button id="endGame" type="button" hidden>End round</button><button id="freeMap" type="button">Free map</button></header>
       <section class="game-hud" aria-label="Game statistics" hidden>
@@ -35,13 +37,13 @@
       <section id="flagGameView" class="flag-game-view" aria-label="Flag quiz" hidden>
         <div class="flag-round-heading"><span id="flagQuestionLabel">FLAG RECALL</span><span id="flagQuestionNumber"></span><span id="flagQuestionTime" aria-label="Time remaining"></span></div>
         <div id="flagStage" class="flag-stage"></div>
-        <h2 id="flagPrompt" class="flag-prompt"></h2>
+        <h2 id="flagPrompt" class="flag-prompt" aria-live="polite"></h2>
         <div id="flagOutlineStage" class="flag-outline-stage" role="img" aria-label="Country outline" hidden></div>
         <div id="flagChoices" class="flag-choices" role="group" aria-label="Flag choices" hidden></div>
-        <div class="flag-tools"><button id="flagHintButton" type="button">Use a hint <span aria-hidden="true">−25</span></button><p id="flagHintText" class="flag-hint" role="status" aria-live="polite"></p></div>
+        <div class="flag-tools"><button id="flagHintButton" type="button">Use a hint <span aria-hidden="true">−25</span></button><p id="flagHintText" class="flag-hint"></p></div>
       </section>
       <section class="setup-panel" aria-label="Choose a game">
-        <div class="setup-scroll"><p class="eyebrow" id="setupKicker">THE WORLD IS YOUR PLAYGROUND</p><h2 id="setupTitle">Where will you begin?</h2>
+        <div class="setup-scroll"><p class="eyebrow" id="setupKicker">SOLO GAMES</p><h2 id="setupTitle" tabindex="-1">Choose a game</h2>
         <div class="game-choices" role="group" aria-label="Game">
           <button type="button" data-family="conquest"><i class="choice-icon" aria-hidden="true"><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="40" cy="40" r="27"/><ellipse cx="40" cy="40" rx="12" ry="27"/><path d="M14 32h52M14 48h52M40 13v54"/></svg></i><b>World Conquest</b><span>Name countries. Build your streak.</span></button>
           <button type="button" data-family="find"><i class="choice-icon" aria-hidden="true"><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="40" cy="40" r="22"/><circle cx="40" cy="40" r="8"/><path d="M40 5v17m0 36v17M5 40h17m36 0h17"/></svg></i><b>Find the Country</b><span>See the name. Find it on the map.</span></button>
@@ -50,30 +52,34 @@
           <button type="button" data-family="flag" data-flag-variant="match"><i class="choice-icon" aria-hidden="true"><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="9" y="10" width="27" height="27" rx="5"/><rect x="44" y="10" width="27" height="27" rx="5"/><rect x="9" y="45" width="27" height="27" rx="5"/><path d="m47 57 9 9 17-20M15 23h15M22 16v14"/></svg></i><b>Flag Match</b><span>See a name. Pick the flag.</span></button>
           <button type="button" data-family="quiz"><i class="choice-icon" aria-hidden="true"><svg viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m40 6 9 23 25 11-25 10-9 24-10-24L6 40l24-11Z"/><circle cx="40" cy="40" r="8"/></svg></i><b>Geo Quiz</b><span>Trivia & fascinating categories.</span></button>
         </div>
-        <div class="setup-fields"><label>Format<select id="gameVariant"></select></label><label id="difficultyField">Difficulty<select id="gameDifficulty"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="expert">Expert</option></select></label><label id="questionTimeField">Time per question<select id="gameQuestionTime"><option value="30">30 seconds</option><option value="20" selected>20 seconds</option><option value="15">15 seconds</option><option value="10">10 seconds · challenging</option></select></label><label id="regionField" hidden>Continent<select id="gameRegion"></select></label></div>
-        <p id="gameRules" class="game-rules"></p><p id="setupError" role="status"></p>
+        <div class="setup-fields"><label>Format<select id="gameVariant"></select></label><label id="difficultyField">Difficulty<select id="gameDifficulty"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="expert">Expert</option></select></label><label id="questionCountField">Round length<select id="gameQuestionCount"><option value="10">10 questions</option><option value="20" selected>20 questions</option><option value="30">30 questions</option></select></label><label id="questionTimeField">Time per question<select id="gameQuestionTime"><option value="30">30 seconds</option><option value="20" selected>20 seconds</option><option value="15">15 seconds</option><option value="10">10 seconds</option></select></label><label id="regionField" hidden>Continent<select id="gameRegion"></select></label></div>
+        <p id="gameRules" class="game-rules"></p><p id="setupError" role="status" tabindex="-1"></p>
         <details id="scoringRules" class="rules-details"><summary>Scoring & rules</summary><div id="scoringRuleText"><p>New answer: 100 points × speed bonus × streak bonus, rounded. Under 2s: ×1.30; under 4s: ×1.20; up to 7s: ×1.10. Streaks of 5 / 10 / 20 / 40 earn ×1.05 / ×1.10 / ×1.20 / ×1.30.</p><p>World Conquest: duplicates change nothing. Invalid submissions reset your streak, and accuracy measures accepted entries. Other games: choose 10, 15, 20, or 30 seconds per question; wrong attempts cost 25 then 50 points. A third mistake or timeout reveals the answer, and accuracy measures questions answered correctly.</p><p>Flag games use the same transparent scoring. Each hint removes 25 points; wrong attempts cost 25, then 50. Flag Match options are unique, with Easy using contrasting choices, Medium favouring the same region, and Hard favouring visually confusable flags.</p></div></details>
         <details id="recentPanel" class="rules-details"><summary>Recent rounds on this device</summary><div id="recentResults"></div></details>
-        <p class="storage-note" id="storageNote"></p></div><div class="setup-start"><button type="button" id="startGame" class="primary-button">Start playing <span aria-hidden="true">↗</span></button></div>
+        <p class="storage-note" id="storageNote"></p></div><div class="setup-start"><button type="button" id="startGame" class="primary-button" aria-describedby="gameRules setupError">Start playing <span aria-hidden="true">↗</span></button></div>
       </section>
-      <dialog id="resultsDialog" aria-labelledby="resultsTitle"><div class="results-content"><p class="eyebrow" id="resultsMode"></p><h2 id="resultsTitle">Round complete</h2><p id="personalBest" class="personal-best" hidden>NEW DEVICE BEST</p><div id="resultStats" class="result-stats"></div><p id="resultRegions"></p><p id="resultNote" class="result-note"></p><details id="missedDetails"><summary id="missedSummary">Countries to practise</summary><div id="missedList"></div></details><div id="finalMistakes"></div><div class="result-actions"><button type="button" id="playAgain" class="primary-button">Play Again</button><button type="button" id="practiceMissed">Practice Missed</button><button type="button" id="chooseGame">Choose game</button><button type="button" id="challengeFriends">Challenge Friends</button></div></div></dialog>
+      <dialog id="resultsDialog" aria-labelledby="resultsTitle"><div class="results-content"><p class="eyebrow" id="resultsMode"></p><h2 id="resultsTitle" tabindex="-1" autofocus>Round complete</h2><p id="resultSummary" class="result-summary"></p><p id="personalBest" class="personal-best" hidden>NEW DEVICE BEST</p><div id="resultStats" class="result-stats"></div><p id="resultRegions"></p><details id="resultDetails" class="rules-details"><summary>Timing and scoring</summary><div id="detailStats" class="result-stats"></div><p id="resultNote" class="result-note"></p></details><details id="missedDetails"><summary id="missedSummary">Countries to practise</summary><div id="missedList" role="list"></div><button type="button" id="moreReview" hidden>Show more</button></details><div id="finalMistakes"></div><div class="result-actions"><button type="button" id="playAgain" class="primary-button">Play Again</button><button type="button" id="practiceMissed">Practice Missed</button><button type="button" id="resultHome">Home</button><button type="button" id="chooseGame">Choose game</button><button type="button" id="challengeFriends">Challenge Friends</button></div></div></dialog>
     `);
     const shell = document.querySelector('.map-shell');
     shell.insertAdjacentHTML('beforeend','<div id="milestone" class="milestone" role="status" hidden></div>');
-    shell.insertAdjacentHTML('beforeend','<div id="soloCountdown" class="solo-countdown" role="status" hidden></div>');
-    form.insertAdjacentHTML('beforebegin','<div id="questionPanel" class="question-panel" hidden><div class="question-heading"><span id="questionLabel"></span><span id="questionTime"></span></div><h2 id="questionPrompt"></h2><p id="questionHint"></p><div class="question-track"><div id="questionBar"></div></div></div>');
+    // The map is hidden in flag modes. Keep the countdown in the common shell.
+    app.insertAdjacentHTML('beforeend','<div id="soloCountdown" class="solo-countdown" role="status" hidden></div>');
+    form.insertAdjacentHTML('beforebegin','<div id="questionPanel" class="question-panel" hidden><div class="question-heading"><span id="questionLabel"></span><span id="questionTime"></span></div><h2 id="questionPrompt" aria-live="polite"></h2><p id="questionHint"></p><div class="question-track"><div id="questionBar"></div></div></div>');
     const $ = id => document.getElementById(id);
     // The Engine remains authoritative. This maps its already-rendered state to
     // a shallow, serializable presentation snapshot for the shared shell.
     function renderShell(phase = 'setup', question = engine?.state?.currentQuestion) {
       if (!window.GameShell) return;
-      const config = family === 'quiz' && !remote ? { family, variant: 'trivia' } : engine.config || {};
-      const type = config.family === 'quiz' ? '' : question?.type || '';
+      const config = phase === 'setup' ? activeConfig() : phase === 'countdown' ? lastConfig :
+        family === 'quiz' && !remote ? { family, variant: 'trivia' } : engine.config || {};
+      const type = config.family === 'quiz' || ['setup', 'countdown', 'free-map'].includes(phase) ? '' : question?.type || '';
       const stage = config.family === 'flag' ? 'flag' : config.family === 'quiz' ? 'quiz' : type.endsWith?.('_CLICK') ? 'map-answer' : 'map';
       window.GameShell.render({ root: app, display: {
         phase, family: config.family || family, variant: config.variant || $('gameVariant').value,
-        stage, timed: config.family !== 'quiz' && typeof engine.state?.remainingTime === 'number', lives: config.family !== 'quiz' && typeof engine.state?.lives === 'number',
+        stage, timed: phase !== 'free-map' && config.family !== 'quiz' && (remote ? typeof engine.state?.remainingTime === 'number' : !!MODES[config.family]?.[config.variant]?.duration),
+        lives: phase !== 'free-map' && !!MODES[config.family]?.[config.variant]?.lives,
         answerDescription: type === TYPES.CAPITAL_TYPING ? 'Enter a capital and submit.' :
+          type === TYPES.FLAG_RECALL ? 'Enter the country that flies this flag.' :
           type.endsWith?.('_CLICK') ? 'Use the interactive map to choose a country.' :
           config.family === 'conquest' || config.family === 'quiz' ? 'Enter a country name and submit.' : 'Choose a game format and start.'
       }, callbacks: {
@@ -141,8 +147,8 @@
       engine.tick(at);
     }
     const formatTime = seconds => { const value = Math.max(0, Math.floor(seconds || 0)); return `${Math.floor(value/60)}:${String(value%60).padStart(2,'0')}`; };
-    function textFeedback(text, type = '') { message.textContent = text; message.className = `message ${type}`; }
-    function animate(element, className) { element.classList.remove(className); void element.offsetWidth; element.classList.add(className); element.addEventListener('animationend',()=>element.classList.remove(className),{once:true}); }
+    function textFeedback(text, type = '') { control.classList.remove('wrong-answer'); message.textContent = text; message.className = `message ${type}`; }
+    function animate(element, className) { element.classList.remove(className); if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; void element.offsetWidth; element.classList.add(className); element.addEventListener('animationend',()=>element.classList.remove(className),{once:true}); }
     function focusTyping({ allowDesktopAutofocus = true } = {}) {
       if (engine.config?.family === 'flag' && (window.innerWidth < 600 || !matchMedia('(hover: hover) and (pointer: fine)').matches)) return;
       const keepMobileKeyboard = document.activeElement === input;
@@ -188,7 +194,20 @@
         button.setAttribute('aria-pressed', String(selected));
       });
     }
-    function activeConfig() { return { family, variant:$('gameVariant').value, difficulty:$('gameDifficulty').value, region:$('gameRegion').value, questionTime:Number($('gameQuestionTime').value) }; }
+    function activeConfig() {
+      const variant = $('gameVariant').value;
+      const config = { family, variant, difficulty: $('gameDifficulty').value, region: $('gameRegion').value, questionTime: Number($('gameQuestionTime').value) };
+      // Both solo play and replay challenges already support 10, 20 and 30 questions.
+      if (family !== 'quiz' && MODES[family][variant].questions) config.questionCount = Number($('gameQuestionCount').value);
+      return config;
+    }
+    function eligibleCount(config) {
+      if (config.family !== 'find' && config.family !== 'capital') return null;
+      const capital = config.family === 'capital';
+      return countries.filter(c => (config.variant !== 'continent' || c.continent === config.region)
+        && (!capital || c.capital.length)
+        && GeographyGame.matchesDifficulty(capital ? c.capitalDifficulty : c.countryLocationDifficulty, config.difficulty)).length;
+    }
     function chooseFamily(next, variant) {
       family = next;
       $('gameVariant').replaceChildren(...Object.keys(MODES[family]).map(value=>new Option(variants[value],value)));
@@ -198,18 +217,22 @@
     }
     function updateSetup() {
       const c = activeConfig(); $('difficultyField').hidden = family === 'conquest'; $('questionTimeField').hidden = family === 'conquest' || family === 'quiz'; $('regionField').hidden = c.variant !== 'continent';
+      $('questionCountField').hidden = !c.questionCount;
       const region = c.variant === 'continent' ? c.region : 'World';
+      const poolSize = eligibleCount(c);
+      const scope = c.variant === 'continent' ? ` in ${region}` : '';
       const rules = family === 'conquest' ? {
         relaxed: 'No time limit. Name all 195 countries, or end whenever you like. Your completion time is the challenge.',
         sprint: 'Three minutes. Name as many countries as you can before the clock runs out.',
         blitz: 'Sixty seconds. Keep typing, keep your streak alive.',
         sudden: 'Three lives. A wrong submission costs a life; duplicates are safe. No round timer.',
         continent: `Conquer ${region}. Only countries in this continent count; the rest of the world stays dimmed.`
-      }[c.variant] : family === 'find' ? (c.variant==='blitz'?'Sixty seconds. Find as many countries as possible.':`20 questions${c.variant==='continent'?` in ${region}`:''}. Tap the country on the map.`) : family === 'capital' ?
-        (c.variant==='blitz'?'Sixty seconds. Alternate naming capitals and finding their countries.':`20 questions${c.variant==='continent'?` in ${region}`:''}: 10 typed capitals and 10 map locations.`) : family === 'quiz' ?
+      }[c.variant] : family === 'find' ? (c.variant==='blitz'?'Sixty seconds. Find as many countries as possible.':`Find ${c.questionCount} countries${scope}. Tap each one on the map.`) : family === 'capital' ?
+        (c.variant==='blitz'?'Sixty seconds. Alternate naming capitals and finding their countries.':`Alternate between naming ${c.questionCount / 2} capitals and locating ${c.questionCount / 2} countries${scope} on the map.`) : family === 'quiz' ?
         `${['hard', 'expert'].includes(c.difficulty) ? 8 : 10} questions. Identify countries matching geographical categories, directions, flag symbols, and trivia. Use hints if stuck!` :
-        (c.variant === 'match' ? '20 questions. See a country name and choose one of four unique flags.' : '20 questions. Identify an authentic flag by typing its country name. No answer suggestions are shown during recall.');
-      $('gameRules').textContent = rules;
+        (c.variant === 'match' ? 'Choose the flag that belongs to each country. Look closely at colours, symbols and stripes.' : 'Type or say the country that flies each flag. Use a hint to reveal the first letter.');
+      const repeat = poolSize && poolSize < c.questionCount ? ` This pool has ${poolSize} ${poolSize === 1 ? 'country' : 'countries'}, so some questions repeat.` : '';
+      $('gameRules').textContent = rules + repeat;
       const paragraphs = family === 'quiz' ? [
         'Each accepted country earns 100 points. From the start of the category: under 3 seconds ×1.30; under 7 seconds ×1.15; otherwise ×1.00. Streaks of 5 / 10 earn ×1.10 / ×1.25, rounded.',
         'A recognized country outside the category resets the streak without deducting points. Unrecognized text and duplicates do not change score or streak. A hint costs 25 points, with the score stopping at zero. Revealing resets the streak.',
@@ -220,7 +243,11 @@
         ...(family === 'flag' ? ['Each hint removes 25 points. Flag Match uses four unique options: Easy contrasts choices, Medium favours the same region, and Hard favours confusable flags.'] : [])
       ];
       $('scoringRuleText').replaceChildren(...paragraphs.map(text => { const p = document.createElement('p'); p.textContent = text; return p; }));
-      $('setupError').textContent = '';
+      $('startGame').disabled = poolSize === 0;
+      $('setupError').textContent = poolSize !== 0 ? '' :
+        family === 'capital' && !countries.some(c => c.capital.length)
+          ? 'Capitals are unavailable. Choose another game or reload to retry.'
+          : 'No countries match. Choose Medium to include all difficulty levels, or change the continent.';
       syncChoiceSelection();
       if (hostedGame) {
         const label = family === 'flag' ? variants[c.variant] : families[family];
@@ -231,9 +258,17 @@
       profile.select(c);
     }
     function updateRecent() {
-      $('recentResults').replaceChildren(...profile.data.recent.slice(0,5).map(r=>{const p=document.createElement('p');p.textContent=`${families[r.config?.family] || 'Round'} · ${variants[r.config?.variant] || ''}: ${r.correct} correct · ${r.score} points`;return p;}));
-      $('recentPanel').hidden = !profile.data.recent.length;
-      $('storageNote').textContent = profile.available ? 'Device bests compare the same rules, difficulty, timing, round length and hint use. Records are shared by players on this device; older bests are kept separately.' : 'Device storage is unavailable. You can still play; results last for this visit.';
+      const recent = profile.data.recent.filter(r => r?.config && Number.isFinite(r.correct) && Number.isFinite(r.score)).slice(0, 5);
+      $('recentResults').replaceChildren(...recent.map(r => {
+        const row = document.createElement('p');
+        const label = r.config.family === 'flag' ? variants[r.config.variant] : families[r.config.family];
+        const variant = r.config.family === 'flag' || r.config.family === 'quiz' ? '' : ` · ${variants[r.config.variant] || ''}`;
+        const progress = Number.isFinite(r.total) ? `${r.correct}/${r.total}` : `${r.correct} correct`;
+        row.textContent = `${label || 'Round'}${variant}${r.config.practiceIds ? ' · Practice' : ''} — ${progress} · ${r.score.toLocaleString()} pts`;
+        return row;
+      }));
+      $('recentPanel').hidden = !recent.length;
+      $('storageNote').textContent = profile.available ? 'Bests are shared on this device and compared for matching settings and hint use.' : 'Device storage is unavailable. You can still play. Results last for this visit.';
     }
     function disableFlagAnswers(keepRecallInput = false) {
       input.disabled = !keepRecallInput; voice.disabled = !keepRecallInput;
@@ -244,11 +279,12 @@
       const country = byId.get(q.countryId);
       if (!country || !window.FlagComponent) return;
       flagView.hidden = false;
+      if (!remote) flagView.scrollTop = 0;
       flagView.classList.remove('flag-answer-good','flag-answer-bad');
       $('flagQuestionLabel').textContent = q.type === TYPES.FLAG_MATCH ? 'FLAG MATCH' : 'FLAG RECALL';
       $('flagQuestionNumber').textContent = `${s.questionNumber}${s.questionLimit ? ` / ${s.questionLimit}` : ''}`;
       $('flagHintButton').disabled = false;
-      $('flagHintText').textContent = 'Hints cost 25 points.';
+      $('flagHintText').textContent = q.type === TYPES.FLAG_MATCH ? 'Remove one wrong option.' : 'Reveal the first letter.';
       flagStage.replaceChildren();
       flagOutlineStage.replaceChildren();
       flagOutlineStage.hidden = true;
@@ -262,8 +298,8 @@
         markButton.textContent = 'Check answer';
         input.placeholder = 'Type a country name'; input.setAttribute('aria-label','Type a country name');
         voice.setAttribute('aria-label','Say country name'); voice.title = 'Say country name';
-        textFeedback('Type the country name. No answer list is shown during recall.');
-        focusTyping({ allowDesktopAutofocus: false });
+        textFeedback('Type or say the country name.');
+        focusRoundControl(input);
         return;
       }
       flagStage.hidden = true;
@@ -277,12 +313,13 @@
       flagChoices.setAttribute('aria-label',`Four flag options for ${q.prompt}`);
       q.options.forEach((id, index) => {
         const optionCountry = byId.get(id);
-        const letter = String.fromCharCode(65 + index);
+        const optionLabel = `Flag option ${index + 1}`;
         const button = document.createElement('button');
         button.type = 'button'; button.className = 'flag-option'; button.dataset.flagId = id;
-        button.setAttribute('aria-label',`Flag option ${letter}`);
-        button.appendChild(FlagComponent.create(optionCountry, { size:'card', alt:`Flag option ${letter}` }));
-        const label = document.createElement('span'); label.className = 'flag-option-label'; label.textContent = `Option ${letter}`;
+        button.setAttribute('aria-label', optionLabel);
+        button.appendChild(FlagComponent.create(optionCountry, { size:'card', alt:optionLabel }));
+        button.setAttribute('aria-keyshortcuts', String(index + 1));
+        const label = document.createElement('span'); label.className = 'flag-option-label'; label.textContent = `Option ${index + 1}`;
         button.appendChild(label);
         button.addEventListener('click', () => {
           if (button.disabled || engine.state.gameStatus !== 'playing') return;
@@ -294,8 +331,25 @@
         flagChoices.appendChild(button);
       });
       form.hidden = true; input.disabled = true; voice.disabled = true; markButton.textContent = 'Mark';
-      textFeedback('Choose the flag that belongs to this country.');
+      textFeedback(matchMedia('(pointer: fine)').matches ? 'Choose a flag or press 1–4 while a card is focused.' : 'Choose the flag that belongs to this country.');
+      focusRoundControl(flagChoices.querySelector('button'));
     }
+    function focusRoundControl(target) {
+      // Preserve deliberate focus on navigation, an open profile or a hint.
+      const current = document.activeElement;
+      if (remote || (current !== document.body && current !== input && current !== GameMap.svg && !flagChoices.contains(current))) return;
+      if (target === input) focusTyping();
+      else if (matchMedia('(hover: hover) and (pointer: fine)').matches) target?.focus({ preventScroll: true });
+    }
+    // Scope shortcuts to the choice group. Use the same click handler for every
+    // input method, including the multiplayer submission and deadline guards.
+    flagChoices.addEventListener('keydown', event => {
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !/^[1-4]$/.test(event.key)) return;
+      const target = flagChoices.children[Number(event.key) - 1];
+      if (!target || target.disabled || target.hidden) return;
+      event.preventDefault();
+      target.click();
+    });
     function flagButtonFor(id) {
       return [...flagChoices.querySelectorAll('button')].find(button => button.dataset.flagId === id) || null;
     }
@@ -304,16 +358,20 @@
       if (event.type === 'start') {
         $('questionPanel').hidden = true;
         $('gameLives').hidden = true;
+        $('gameTitle').textContent = families.quiz;
         $('timerLabel').textContent = 'Elapsed';
         $('gameTime').classList.remove('urgent');
         renderShell('playing');
       } else if (event.type === 'end') {
         input.disabled = true; voice.disabled = true; $('endGame').hidden = true;
-        result = profile.record(event.result);
+        // The expanded answer key is for this review only.
+        const {review, ...summary} = event.result;
+        result = { ...profile.record(summary), review };
         if (['complete', 'manual'].includes(event.result.reason)) showResults(result);
       }
     }
     async function start(config = activeConfig()) {
+      if (!$('soloCountdown').hidden || $('startGame').getAttribute('aria-busy') === 'true') return;
       window.QuizGame?.deactivate();
       if (tracker?.hasActiveSession()) {
         suppressResults = true;
@@ -330,14 +388,20 @@
       const quizGame = config.family === 'quiz';
       if (quizGame && !window.QuizGame) {
         $('startGame').disabled = true;
+        $('startGame').setAttribute('aria-busy','true');
         $('setupError').textContent = 'Loading Geo Quiz…';
         try {
           await import('./quiz-data.js?v=20260923-source1');
-          await import('./quiz-game.js?v=20260923-defects3');
+          await import('./quiz-game.js?v=20261215');
         } catch {
-          if (token === startToken) { menu(); $('setupError').textContent = 'Geo Quiz could not load. Check your connection, reload and try again.'; }
+          if (token === startToken) { menu(); $('setupError').textContent = 'Geo Quiz could not load. Check your connection, reload and try again.'; $('setupError').focus(); }
           return;
-        } finally { $('startGame').disabled = false; }
+        } finally {
+          if (token === startToken) {
+            $('startGame').disabled = false;
+            $('startGame').removeAttribute('aria-busy');
+          }
+        }
         if (token !== startToken) return;
       }
       app.classList.toggle('flag-platform', flagGame);
@@ -347,7 +411,8 @@
       $('endGame').hidden=true;$('freeMap').hidden=true;input.disabled=true;voice.disabled=true;
       flagView.hidden = true; control.hidden = flagGame; form.hidden = flagGame; flagChoices.hidden = true;
       if (flagGame || quizGame) map.restore(); else map.start(config.variant==='continent'?config.region:'World',countries);
-      const countdown=$('soloCountdown');countdown.hidden=false;
+      const countdown = $('soloCountdown');
+      countdown.hidden = false;
       for(const value of [3,2,1]){countdown.textContent=value;await new Promise(resolve=>setTimeout(resolve,900));if(token!==startToken)return;}
       countdown.textContent='GO';await new Promise(resolve=>setTimeout(resolve,300));
       if(token!==startToken)return;countdown.hidden=true;
@@ -358,24 +423,45 @@
         return;
       }
       try { const seed = crypto.getRandomValues(new Uint32Array(1))[0] || 1; const random = GeographyGame.seededRandom(seed); engine.random = () => random.next(); soloReplay = {seed,actions:[]}; queuedText = null; queuedCountry = null; engine.start({...config,seed}); profile.select(config); }
-      catch(error) { app.classList.add('choosing'); document.querySelector('.setup-panel').hidden=false; $('setupError').textContent=error.message; return; }
+      catch (error) {
+        menu();
+        $('setupError').textContent = error.message;
+        $('setupError').focus();
+      }
+    }
+    // The engine ticks every 50ms, while most displayed values change once a second or less.
+    function setHudText(id, value) {
+      const node = $(id);
+      if (node.textContent !== String(value)) node.textContent = value;
     }
     function updateHUD(s) {
       if (!platform || s.gameStatus === 'idle') return;
       const conquest = engine.config.family === 'conquest';
-      $('progressLabel').textContent = conquest ? 'Countries' : 'Correct';
-      $('gameProgress').textContent = conquest ? `${s.completedCountries.size} / ${engine.pool.length}` : `${s.correctAnswers} / ${s.questionLimit || s.questionNumber}`;
-      $('gameScore').textContent = s.score.toLocaleString(); $('gameStreak').textContent = s.streak;
-      $('timerLabel').textContent = s.remainingTime === null ? 'Elapsed' : 'Remaining';
-      $('gameTime').textContent = formatTime(s.remainingTime === null ? s.elapsedTime : Math.ceil(s.remainingTime));
+      setHudText('progressLabel', conquest ? 'Countries' : 'Correct');
+      setHudText('gameProgress', conquest ? `${s.completedCountries.size} / ${engine.pool.length}` : `${s.correctAnswers} / ${s.questionLimit || s.questionNumber}`);
+      setHudText('gameScore', s.score.toLocaleString());
+      setHudText('gameStreak', s.streak);
+      setHudText('timerLabel', s.remainingTime === null ? 'Elapsed' : 'Remaining');
+      setHudText('gameTime', formatTime(s.remainingTime === null ? s.elapsedTime : Math.ceil(s.remainingTime)));
       $('gameTime').classList.toggle('urgent',s.remainingTime !== null && s.remainingTime<=10);
-      $('gameLives').hidden = s.lives === null;
-      if (s.lives !== null) { $('gameLives').textContent = '♥'.repeat(s.lives)+'♡'.repeat(3-s.lives); $('gameLives').setAttribute('aria-label',`${s.lives} lives remaining`); }
+      const lives = $('gameLives');
+      if (lives.hidden !== (s.lives === null)) lives.hidden = s.lives === null;
+      if (s.lives !== null) {
+        const hearts = '♥'.repeat(s.lives) + '♡'.repeat(3 - s.lives);
+        if (lives.textContent !== hearts) {
+          lives.textContent = hearts;
+          lives.setAttribute('aria-label', `${s.lives} ${s.lives === 1 ? 'life' : 'lives'} remaining`);
+        }
+      }
       if (s.currentQuestion) {
         const remaining = s.currentQuestion.resolved ? 0 : Math.max(0,(s.currentQuestion.deadline-engine.now())/1000);
-        $('questionTime').textContent = `${Math.ceil(remaining)}s · ${s.questionNumber}${s.questionLimit?` / ${s.questionLimit}`:''}`;
-        $('flagQuestionTime').textContent = `${Math.ceil(remaining)}s`;
-        $('questionBar').style.width = `${100*remaining/Math.max(1,s.currentQuestion.timeLimit)}%`;
+        const seconds = Math.ceil(remaining);
+        const flag = engine.config.family === 'flag';
+        const timerId = flag ? 'flagQuestionTime' : 'questionTime';
+        const counter = `${s.questionNumber}${s.questionLimit ? ` / ${s.questionLimit}` : ''}`;
+        setHudText(timerId, flag ? `${seconds}s` : `${seconds}s · ${counter}`);
+        $(timerId).classList.toggle('urgent', seconds > 0 && seconds <= 5);
+        if (!flag) $('questionBar').style.transform = `scaleX(${Math.min(1, remaining / s.currentQuestion.timeLimit)})`;
       }
     }
     function onEvent(event,s) {
@@ -412,7 +498,7 @@
           const nextText = queuedText; queuedText = null;
           renderFlagQuestion(q, s);
           if (q.type === TYPES.FLAG_RECALL && nextText !== null) setTimeout(() => {
-            if (remote || engine.state.gameStatus !== 'playing' || engine.state.feedbackUntil !== null) return;
+            if (remote || engine.state.gameStatus !== 'playing' || engine.state.currentQuestion !== q || engine.state.feedbackUntil !== null) return;
             input.value = nextText; window.gameController.handleText(nextText);
           }, 0);
           updateHUD(s);
@@ -433,29 +519,32 @@
             (q.type===TYPES.CAPITAL_COUNTRY_CLICK ? `${q.role}. Tap its country on the map.` : 'Tap the map. Dots make small countries easier to select.');
           GameMap.svg.setAttribute('aria-label','Interactive answer map. Use arrow keys to move between locations and Enter to select.');
           textFeedback(typing?'Enter a capital, then press Enter.':'Pinch to zoom. Drag to explore.');
-        } else textFeedback('Name a new country. Aliases and country codes work too.');
+        } else textFeedback(engine.config.practiceIds ? 'Name a country from your remaining set.' : 'Name a new country. Aliases and country codes work too.');
         input.placeholder = conquest ? 'Type a country name' : 'Type a capital name'; input.setAttribute('aria-label',input.placeholder);
-        voice.setAttribute('aria-label',conquest?'Say country name':'Say capital name');
+        voice.title = conquest ? 'Say country name' : 'Say capital name';
+        voice.setAttribute('aria-label', voice.title);
         input.value='';
         const nextCountry = queuedCountry; queuedCountry = null;
         const nextText = queuedText; queuedText = null;
         if (nextCountry !== null || nextText !== null) setTimeout(() => {
-          if (remote || engine.state.gameStatus !== 'playing' || engine.state.feedbackUntil !== null) return;
+          if (remote || engine.state.gameStatus !== 'playing' || engine.state.currentQuestion !== q || engine.state.feedbackUntil !== null) return;
           if (!typing && nextCountry !== null) engine.submitCountry(nextCountry);
           else if (typing && nextText !== null) { input.value = nextText; window.gameController.handleText(nextText); }
         }, 0);
-        if (typing) focusTyping({ allowDesktopAutofocus: false });
+        focusRoundControl(typing ? input : GameMap.svg);
         renderShell('playing', q);
       } else if (event.type === 'correct') {
         const c=byId.get(event.countryId);
         if (engine.config.family === 'flag') {
           flagView.classList.remove('flag-answer-bad'); flagView.classList.add('flag-answer-good');
           disableFlagAnswers(engine.config.variant === 'recall');
+          if (engine.config.variant === 'match') flagButtonFor(event.countryId)?.classList.add('flag-option-correct');
           textFeedback(`Correct — ${c.canonical_name} · +${event.gained} · ${event.seconds.toFixed(1)}s${event.hintPenalty ? ` · hint −${event.hintPenalty}` : ''}`,'good');
           animate(flagView,'flag-correct');
         } else {
           if (feedbackController) feedbackController.correct(event.countryId, engine.config, s); else map.mark(event.countryId);
-          textFeedback(`${c.canonical_name} · +${event.gained} · ${event.seconds.toFixed(1)}s`,'good');
+          const pair = engine.config.family === 'capital' ? ` · ${c.capital.map(city => city.name).join(' / ')}` : '';
+          textFeedback(`Correct · ${c.canonical_name}${pair} · +${event.gained} · ${event.seconds.toFixed(1)}s`,'good');
           animate($('gameScore'),'score-pop');
           if (engine.config.family!=='conquest') {
             const typing = engine.state.currentQuestion?.type === TYPES.CAPITAL_TYPING;
@@ -464,27 +553,42 @@
         }
         renderShell('feedback');
       } else if (event.type === 'wrong') {
+        const retry = event.attempts === 2 ? 'Last try' : 'Try again';
+        const penalty = event.penalty ? ` · −${event.penalty}` : '';
         if (engine.config.family === 'flag') {
           flagView.classList.remove('flag-answer-good'); flagView.classList.add('flag-answer-bad');
           const wrongButton = engine.state.currentQuestion?.type === TYPES.FLAG_MATCH ? flagButtonFor(event.countryId) : null;
-          if (wrongButton) { wrongButton.classList.add('flag-option-wrong'); wrongButton.disabled = true; }
-          textFeedback(`Not quite. Try again${event.penalty ? ` · −${event.penalty}` : ''}.`,'bad');
+          const picked = wrongButton && byId.get(event.countryId)?.canonical_name;
+          if (wrongButton) {
+            const focused = flagChoices.contains(document.activeElement);
+            wrongButton.classList.add('flag-option-wrong');
+            wrongButton.disabled = true;
+            if (picked) wrongButton.querySelector('.flag-option-label').textContent = picked;
+            if (focused && event.attempts !== 3) flagChoices.querySelector('button:not([disabled]):not([hidden])')?.focus({ preventScroll: true });
+          }
+          textFeedback(`${picked ? 'That’s ' + picked : 'Not quite'}. ${retry}${penalty}.`,'bad');
           animate(flagView,'flag-wrong');
         } else {
           if (event.countryId && feedbackEnabled) map.feedback(event.countryId,'bad');
           const clicked = byId.get(event.countryId)?.canonical_name || event.clickedName;
-          textFeedback(engine.config.family==='conquest' ? (event.reason==='region'?'Outside this continent. Streak reset.':'Not recognised. Streak reset.') : `${clicked?clicked+'. ':''}Try again${event.penalty?` · −${event.penalty}`:''}.`,'bad');
+          const outside = engine.config.practiceIds ? 'Outside this practice set.' : 'Outside this continent.';
+          textFeedback(engine.config.family === 'conquest'
+            ? `${event.reason === 'region' ? outside : 'Not recognised.'} Streak reset.`
+            : `${clicked ? clicked + '. ' : ''}${retry}${penalty}.`, 'bad');
           animate(form.closest('.control'),'wrong-answer');
         }
         renderShell('feedback');
-      } else if (event.type === 'duplicate') textFeedback('Already found.');
+      } else if (event.type === 'duplicate') {
+        const name = byId.get(event.countryId)?.canonical_name;
+        textFeedback(name ? `${name} already found. Try another country.` : 'Already found. Try another country.', 'duplicate');
+      }
       else if (event.type === 'hint') {
         if (engine.config.family === 'flag') {
           const removeButton = event.removeId ? flagButtonFor(event.removeId) : null;
           if (removeButton) { removeButton.hidden = true; removeButton.setAttribute('aria-hidden','true'); }
           $('flagHintButton').disabled = true;
           $('flagHintText').textContent = `${event.hint} (−${event.penalty} points)`;
-          textFeedback(event.hint,'pending');
+          textFeedback(`${event.hint} −${event.penalty} points.`, 'hint');
         }
       }
       else if (event.type === 'reveal') {
@@ -493,11 +597,11 @@
           disableFlagAnswers(); flagView.classList.remove('flag-answer-good'); flagView.classList.add('flag-answer-bad');
           if (q.type === TYPES.FLAG_MATCH) flagButtonFor(event.countryId)?.classList.add('flag-option-correct');
           $('flagHintText').textContent = `Answer: ${c.canonical_name}.`;
-          textFeedback(`${event.reason==='timeout'?'Time up.':'Answer revealed.'} The flag is ${c.canonical_name}.`,'bad');
+          textFeedback(`${event.reason==='timeout'?'Time up.':'Answer revealed.'} The flag is ${c.canonical_name}.`,event.reason==='timeout'?'timeout':'bad');
         } else {
           if (feedbackEnabled) map.feedback(event.countryId,'reveal'); else map.mark(event.countryId);
           map.enableClick(false); input.disabled=true; voice.disabled=true;
-          textFeedback(`${event.reason==='timeout'?'TIME UP':'Answer'} · ${q.type===TYPES.CAPITAL_TYPING?c.capital.map(c=>`${c.name} (${c.role})`).join(' / '):c.canonical_name}`,'bad');
+          textFeedback(`${event.reason==='timeout'?'TIME UP':'Answer'} · ${q.type===TYPES.CAPITAL_TYPING?c.capital.map(c=>`${c.name} (${c.role})`).join(' / '):c.canonical_name}`,event.reason==='timeout'?'timeout':'bad');
         }
         renderShell('feedback', q);
       } else if (event.type === 'milestone') showMilestone(`${event.count} COUNTRIES FOUND`);
@@ -514,34 +618,146 @@
     function showResults(r) {
       app.classList.add('round-ended');
       renderShell('results');
-      $('resultsMode').textContent=`${families[r.config.family]} · ${variants[r.config.variant]}`;
-      $('resultsTitle').textContent=r.config.family==='conquest'&&r.completed ? (r.total===195?'WORLD CONQUERED':'REGION CONQUERED') : r.reason==='time'?'Time’s up':r.reason==='lives'?'Out of lives':'Round complete';
-      $('personalBest').hidden=!r.personalBest;
-      const isConquest=r.config.family==='conquest', isQuiz=r.config.family==='quiz';
-      const metrics = [[isConquest?'Countries found':isQuiz?'Categories completed':'Correct answers',`${r.correct} / ${r.total}`],['Final score',r.score.toLocaleString()],['Accuracy',`${r.accuracy}%`],['Best streak',r.bestStreak],[r.completed?'Completion time':'Time played',formatTime(r.elapsedTime)],['Average correct answer',r.averageResponseTime===null?'—':`${r.averageResponseTime.toFixed(1)}s`],['Fastest correct answer',r.fastestAnswer===null?'—':`${r.fastestAnswer.toFixed(1)}s`],[isConquest?'Incorrect entries':isQuiz?'Incomplete categories':'Missed / timed out',r.wrong]];
-      $('resultStats').replaceChildren(...metrics.map(([label,value])=>{const el=document.createElement('div'),strong=document.createElement('strong'),span=document.createElement('span');strong.textContent=value;span.textContent=label;el.append(strong,span);return el;}));
-      const regionText = region=>region?`${region.name} (${region.correct}/${region.total})`:'—';
-      $('resultRegions').textContent=`Strongest region: ${regionText(r.strongestRegion)}. Weakest region: ${regionText(r.weakestRegion)}.`;
-      $('resultRegions').hidden = isQuiz;
-      $('resultNote').textContent=isQuiz ? `Accuracy counts fully completed categories among those visited. Answer times run from the category appearing. ${r.incorrectAttempts} incorrect country entries; ${r.hintsUsed} hints used (25 points each, stopping at zero). Quiz review and friend challenges are not available for this mode.` : isConquest
-        ? 'Accuracy is the share of submitted country names that were accepted. Answer times use accepted countries only.'
-        : `${r.config.family==='flag' ? 'Flags use the same 100-point base, speed/streak bonuses, and −25-point hints.' : 'Accuracy is the share of questions answered correctly.'} Answer times run from the prompt appearing until the correct answer, including retries.${r.incorrectAttempts?` You made ${r.incorrectAttempts} incorrect ${r.incorrectAttempts===1?'attempt':'attempts'}; these affect score and practice suggestions.`:''}${r.hintsUsed?` You used ${r.hintsUsed} hint${r.hintsUsed===1?'':'s'} for −${r.hintPenalty} points.`:''}`;
-      $('missedSummary').textContent=isConquest
-        ? `Countries left to find (${r.missedCountries.length})`
-        : `${r.config.family==='flag'?'Flags':'Countries'} to practise (${r.missedCountries.length})`;
-      $('missedDetails').hidden=!r.missedCountries.length; $('missedDetails').open=false;
-      $('missedList').replaceChildren(...r.missedCountries.map(id=>{const p=document.createElement('p');const c=byId.get(id);p.textContent=c?`${c.canonical_name}${r.config.family==='capital'?` — ${c.capital.map(x=>`${x.name} (${x.role})`).join('; ')}`:''}`:id;return p;}));
-      $('finalMistakes').textContent=r.mistakes.length?`Submitted mistakes: ${r.mistakes.slice(-3).join(' · ')}`:'';
-      $('practiceMissed').hidden = r.capabilities?.practice === false;
+      const { family, variant, practiceIds } = r.config;
+      const isConquest = family === 'conquest', isQuiz = family === 'quiz';
+      const label = family === 'flag' ? variants[variant] : `${families[family]} · ${variants[variant]}`;
+      $('resultsMode').textContent = `${label}${practiceIds ? ' · Practice' : ''}`;
+      $('resultsTitle').textContent = isConquest && r.completed
+        ? (practiceIds ? 'Practice complete' : r.total === 195 ? 'World conquered' : 'Region conquered')
+        : ({ time: 'Time’s up', lives: 'Out of lives', manual: 'Round ended' }[r.reason] || 'Round complete');
+      const entries = r.correct + r.wrong;
+      const attemptText = isConquest ? `${r.correct} accepted from ${entries} ${entries === 1 ? 'entry' : 'entries'}` :
+        isQuiz ? `${r.correct} of ${r.total} ${r.total === 1 ? 'category' : 'categories'} solved` : `${r.correct} of ${r.total} ${r.total === 1 ? 'question' : 'questions'} correct`;
+      $('resultSummary').textContent = `${attemptText} · ${formatTime(r.elapsedTime)} played`;
+      $('personalBest').textContent = 'New device best';
+      $('personalBest').hidden = !r.personalBest;
+      const seconds = value => Number.isFinite(value) ? `${value.toFixed(1)}s` : '—';
+      const metric = ([label, value]) => {
+        const el = document.createElement('div'), strong = document.createElement('strong'), span = document.createElement('span');
+        strong.textContent = value;
+        span.textContent = label;
+        el.append(strong, span);
+        return el;
+      };
+      $('resultStats').replaceChildren(...[
+        [isConquest ? 'Countries found' : isQuiz ? 'Categories solved' : 'Correct answers', `${r.correct} / ${r.total}`],
+        ['Final score', r.score.toLocaleString()], ['Accuracy', `${r.accuracy}%`], ['Best streak', r.bestStreak]
+      ].map(metric));
+      $('resultDetails').open = false;
+      $('detailStats').replaceChildren(...[
+        [r.completed ? 'Completion time' : 'Time played', formatTime(r.elapsedTime)],
+        ['Average correct answer', seconds(r.averageResponseTime)], ['Fastest correct answer', seconds(r.fastestAnswer)],
+        [isConquest ? 'Incorrect entries' : isQuiz ? 'Incomplete categories' : 'Missed or timed out', r.wrong]
+      ].map(metric));
+
+      // Avoid ranking one continent against itself or calling an unplayed region weak.
+      const { strongestRegion: best, weakestRegion: next } = r;
+      const regionLabel = region => `${region.name} (${region.correct}/${region.total})`;
+      const regions = [];
+      if (best) regions.push(`Strongest region · ${regionLabel(best)}`);
+      if (next && next.name !== best?.name && r.correct) regions.push(`Try next · ${regionLabel(next)}`);
+      $('resultRegions').textContent = regions.join('     /     ');
+      $('resultRegions').hidden = isQuiz || !regions.length;
+      const notes = [isQuiz
+        ? 'Accuracy measures the share of visited categories you completed. Times start when each category appears.'
+        : isConquest
+          ? 'Accuracy measures accepted entries. Duplicates are ignored. Times count accepted countries only.'
+          : 'Accuracy counts questions answered correctly, including retries. Answer times include all attempts. Missed questions and correct answers after a retry go into practice.'];
+      if (r.incorrectAttempts && !isConquest) {
+        notes.push(isQuiz ? `Incorrect entries: ${r.incorrectAttempts}.` : `Wrong attempts and unresolved questions: ${r.incorrectAttempts}.`);
+      }
+      if (r.hintsUsed) notes.push(`Hints used: ${r.hintsUsed}. Each costs 25 points${isQuiz ? ', down to a minimum score of zero' : ''}.`);
+      $('resultNote').textContent = notes.join(' ');
+      prepareReview(r);
+      $('finalMistakes').textContent = r.mistakes.length ? `Recent mistakes: ${r.mistakes.slice(-3).join(' · ')}` : '';
+      $('practiceMissed').hidden = !r.missedCountries.length || r.capabilities?.practice === false;
       $('practiceMissed').textContent = isConquest ? 'Practice remaining' : 'Practice Missed';
-      $('practiceMissed').disabled = !r.missedCountries.length || r.capabilities?.practice === false;
-      $('challengeFriends').hidden = r.capabilities?.challenge === false;
-      $('challengeFriends').disabled = !!r.config.practiceIds || !r.replay?.seed || r.capabilities?.challenge === false;
-      $('resultsDialog').showModal(); $('playAgain').focus(); updateRecent();
+      $('practiceMissed').disabled = $('practiceMissed').hidden;
+      // Replay submission requires an approved web origin. A portable file can
+      // still offer normal Friends play through the hosted entry point on Home.
+      $('challengeFriends').hidden = globalThis.location?.protocol === 'file:' || (typeof window !== 'undefined' && window.COUNTRY_MEMORY_SINGLE_APP && !window.Friends) || !!practiceIds || r.capabilities?.challenge === false;
+      $('challengeFriends').disabled = $('challengeFriends').hidden || !r.replay?.seed;
+      const dialog = $('resultsDialog');
+      dialog.showModal();
+      dialog.scrollTop = 0;
+      $('resultsTitle').focus({ preventScroll: true });
+      updateRecent();
+    }
+
+    function prepareReview(r) {
+      const details = $('missedDetails'), list = $('missedList'), more = $('moreReview');
+      const remaining = r.config.family === 'conquest';
+      const ids = r.missedCountries;
+      const title = remaining ? 'Countries left to find' : r.config.family === 'flag' ? 'Flags to practise' : 'Countries to practise';
+      $('missedSummary').textContent = `Review · ${title} (${ids.length})`;
+      details.hidden = !ids.length;
+      details.open = false;
+      list.replaceChildren();
+      more.hidden = true;
+      if (r.review?.length) {
+        details.hidden = false;
+        $('missedSummary').textContent = `Review · Missed categories (${r.review.length})`;
+        details.ontoggle = () => {
+          if (!details.open || list.children.length) return;
+          for (const {prompt, answers} of r.review) {
+            const row = document.createElement('div');
+            row.className = 'quiz-review';
+            row.setAttribute('role','listitem');
+            const question = document.createElement('strong');
+            question.textContent = prompt;
+            const key = document.createElement('p');
+            key.textContent = answers.join(' · ');
+            row.append(question, key);
+            list.append(row);
+          }
+        };
+        return;
+      }
+
+      // Create only requested cards. Ending a short World Conquest round can leave
+      // nearly 195 countries, and the full set still goes directly to practice.
+      const attempts = new Map();
+      for (const q of r.questionHistory || []) {
+        if (!q.correct || q.wrongAttempts) attempts.set(q.countryId, q);
+      }
+      let shown = 0;
+      function addCards() {
+        const start = shown;
+        for (const id of ids.slice(start, start + 6)) {
+          const country = byId.get(id), attempt = attempts.get(id);
+          const row = document.createElement('div');
+          row.className = 'review-row';
+          row.setAttribute('role', 'listitem');
+          row.tabIndex = -1;
+          if (country?.flag_code && window.FlagComponent) {
+            row.append(window.FlagComponent.create(country, { size: 'compact', decorative: true }));
+          }
+          const copy = document.createElement('div'), name = document.createElement('strong'), facts = document.createElement('span');
+          name.textContent = country?.canonical_name || id;
+          const capitals = country?.capital || [];
+          const cities = capitals.map(c => capitals.length > 1 ? `${c.name} (${c.role})` : c.name);
+          facts.textContent = [country?.continent, ...cities].filter(Boolean).join(' · ');
+          copy.append(name, facts);
+          row.append(copy);
+          if (attempt) {
+            const status = document.createElement('small');
+            status.textContent = attempt.correct ? 'Retried' : attempt.reason === 'timeout' ? 'Timed out' : attempt.reason === 'attempts' ? 'Revealed' : 'Unfinished';
+            row.append(status);
+          }
+          list.append(row);
+          shown++;
+        }
+        more.hidden = shown >= ids.length;
+        more.textContent = `Show ${Math.min(6, ids.length - shown)} more · ${ids.length - shown} left`;
+        if (start) list.children[start]?.focus();
+      }
+      details.ontoggle = () => { if (details.open && !shown) addCards(); };
+      more.onclick = addCards;
     }
     function menu({ hosted = hostedGame } = {}) {
       window.QuizGame?.deactivate();
       startToken++; $('soloCountdown').hidden=true;
+      $('startGame').removeAttribute('aria-busy');
       hostedGame = hosted;
       app.toggleAttribute('data-hosted-game', hostedGame);
       app.removeAttribute('data-free-map-active');
@@ -552,8 +768,10 @@
       $('endGame').hidden=true;$('freeMap').hidden=false;$('questionPanel').hidden=true;
       const hostedLabel = family === 'flag' ? variants[$('gameVariant').value] : families[family];
       $('gameTitle').textContent=hostedGame ? hostedLabel : 'Choose your game';
-      $('setupKicker').textContent=hostedGame ? 'READY WHEN YOU ARE' : 'THE WORLD IS YOUR PLAYGROUND';
-      $('setupTitle').textContent=hostedGame ? hostedLabel : 'Where will you begin?';
+      $('setupKicker').textContent = hostedGame ? 'ROUND SETTINGS' : 'SOLO GAMES';
+      $('setupTitle').textContent = hostedGame ? hostedLabel : 'Choose a game';
+      document.querySelector('.setup-scroll').scrollTop = 0;
+      $('startGame').disabled = eligibleCount(activeConfig()) === 0;
       $('freeMap').textContent=hostedGame ? 'Back to games' : 'Free map';
       document.title=hostedGame ? `${hostedLabel} · Country Memory Map` : 'Country Memory Map';
       flagView.hidden=true; flagChoices.replaceChildren(); $('flagHintText').textContent=''; $('flagHintButton').disabled=false;
@@ -572,9 +790,14 @@
       renderShell('free-map');
     }
     function hostDeactivate({ reason = 'mode_change' } = {}) {
+      challenge?.dispose();
+      challenge = null;
       window.QuizGame?.deactivate();
       startToken++;
+      clearTimeout(feedbackTimer);
+      $('milestone').hidden = true;
       $('soloCountdown').hidden = true;
+      input.value = '';
       if (remote) {
         window.CountryMemoryMultiplayer?.suspend?.();
         remote = null; remoteKey = null; engine.state.gameStatus = 'idle';
@@ -603,7 +826,10 @@
       if (!['countries', 'capitals'].includes(checker)) throw new Error('That Free Map checker is unavailable.');
       hostDeactivate({ reason: 'mode_change' });
       explore();
-      $(checker === 'capitals' ? 'capitalModeButton' : 'countryModeButton').click();
+      if (checker === 'capitals' && $('capitalModeButton').disabled) {
+        $('countryModeButton').click();
+        textFeedback('Capitals are unavailable. Try a country name or reload to retry.', 'bad');
+      } else $(checker === 'capitals' ? 'capitalModeButton' : 'countryModeButton').click();
       return window.CountryMemoryApp.getLifecycleState();
     }
     function hostSubmitFreeMapGuess({ value, checker = 'countries' } = {}) {
@@ -701,11 +927,17 @@
     };
     window.CountryMemoryApp = {
       openGame: hostOpenGame,
+      openChallenge(create, route) {
+        hostedGame = true;
+        challenge = create({ app, route, countries, player: players?.active });
+        challenge.setup();
+      },
       showGameCatalog: () => menu({ hosted: false }),
       openFreeMap: hostOpenFreeMap,
       submitFreeMapGuess: hostSubmitFreeMapGuess,
       deactivate: hostDeactivate,
       focusPrimary() {
+        if (challenge) return challenge.focus();
         const friendsPanel = $('friendsPanel');
         if (friendsPanel && !friendsPanel.hidden) {
           const primary = friendsPanel.querySelector('#friendName, #setReady, #acceptInvite, #createFriendRoom, #joinCode');
@@ -713,9 +945,10 @@
         }
         if (!platform) return input.focus({ preventScroll: true });
         if ($('resultsDialog').open) return $('playAgain').focus({ preventScroll: true });
-        return $('startGame').focus({ preventScroll: true });
+        return $('setupTitle').focus({ preventScroll: true });
       },
       getLifecycleState() {
+        if (challenge) return challenge.lifecycle();
         if (remote) return { state: 'multiplayer' };
         if (!platform) return { state: 'free-map', checker: GameMap.getChecker() };
         if (window.QuizGame?.isActive()) return { state: 'playing', family: 'quiz', variant: 'trivia' };
@@ -756,13 +989,14 @@
     document.querySelectorAll('[data-family]').forEach(b=>b.addEventListener('click',()=>{
       chooseFamily(b.dataset.family,b.dataset.flagVariant);
       menu({ hosted: true });
-      $('startGame').focus({ preventScroll: true });
+      $('setupTitle').focus({ preventScroll: true });
       window.CountryMemoryApp.requestHostNavigation({ type: 'solo-selection', family, variant: $('gameVariant').value });
     }));
     for (const name of ['Africa','Asia','Europe','North America','South America','Oceania']) $('gameRegion').add(new Option(`${name} · ${countries.filter(c=>c.continent===name).length} countries`,name));
     $('gameDifficulty').value=profile.data.difficulty;
-    ['gameVariant','gameDifficulty','gameRegion','gameQuestionTime'].forEach(id=>$(id).addEventListener('change',()=>{
+    ['gameVariant','gameDifficulty','gameRegion','gameQuestionTime','gameQuestionCount'].forEach(id=>$(id).addEventListener('change',()=>{
       updateSetup();
+      if (id === 'gameVariant') renderShell('setup');
       if (id === 'gameVariant') window.CountryMemoryApp.requestHostNavigation({ type: 'solo-selection', family, variant: $('gameVariant').value });
     }));
     $('startGame').addEventListener('click',()=>start());
@@ -774,6 +1008,7 @@
       }
     });
     $('endGame').addEventListener('click',()=>{
+      if (challenge) return challenge.finish();
       if (window.QuizGame?.isActive()) { window.QuizGame.finish('manual'); return; }
       remote?remote.finish():engine.finish('manual');
     });
@@ -783,25 +1018,42 @@
       soloReplay?.actions.push({kind:'hint',at:Date.now()-engine.state.startedAt});
       engine.useHint();
     });
-    $('playAgain').addEventListener('click',()=>start(lastConfig));
+    $('playAgain').addEventListener('click',()=>challenge ? challenge.retry() : start(lastConfig));
     $('practiceMissed').addEventListener('click',()=>{
       if (!result?.missedCountries?.length || result.capabilities?.practice === false) return;
       start({...lastConfig,variant:lastConfig.family==='conquest'?'relaxed':lastConfig.family==='find'?'standard':lastConfig.family==='flag'?lastConfig.variant:'classic',practiceIds:result.missedCountries});
     });
-    $('challengeFriends').addEventListener('click',()=>{if(window.Friends&&result?.replay){$('resultsDialog').close();window.Friends.challenge(result.replay);}});
+    $('challengeFriends').addEventListener('click', () => {
+      if (!window.Friends || !result?.replay) return;
+      const previous = result;
+      $('resultsDialog').close();
+      window.Friends.challenge(previous.replay);
+      $('friendName')?.focus({ preventScroll: true });
+      $('cancelChallenge')?.addEventListener('click', () => {
+        if (result !== previous || !app.classList.contains('round-ended')) return;
+        $('resultsDialog').showModal();
+        $('challengeFriends').focus();
+      }, { once: true });
+    });
+    $('resultHome').addEventListener('click', () => window.CountryMemoryApp.requestHostNavigation({ type:'home' }));
     $('chooseGame').addEventListener('click',()=>{ if (!window.CountryMemoryApp.requestHostNavigation({ type: 'solo-menu' })) menu({hosted:false}); });
     $('freeMap').addEventListener('click',()=>{
       if (hostedGame && window.CountryMemoryApp.requestHostNavigation({ type:'solo-menu' })) return;
       if (!window.CountryMemoryApp.requestHostNavigation({ type:'explore' })) explore();
     });
     $('openGames').addEventListener('click',()=>{ if (!window.CountryMemoryApp.requestHostNavigation({ type: 'home' })) menu(); });
-    $('resultsDialog').addEventListener('cancel',e=>{e.preventDefault();menu();});
+    $('resultsDialog').addEventListener('cancel', e => {
+      e.preventDefault();
+      if (challenge) return challenge.setup();
+      menu();
+      $('setupTitle').focus({ preventScroll: true });
+    });
     function syncKeyboard() {
       const viewport = window.visualViewport;
       const configuredHeight = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-height'));
       const height = Number.isFinite(configuredHeight) && configuredHeight > 0 ? configuredHeight : (viewport?.height || window.innerHeight);
       const typing = document.activeElement === input && !input.disabled && !form.hidden;
-      app.classList.toggle('keyboard-open', platform && typing && window.innerWidth < 600 && height < 500);
+      app.classList.toggle('keyboard-open', platform && typing && window.innerWidth < 600 && height < 540);
       if (!document.documentElement.style.getPropertyValue('--keyboard-top')) {
         document.documentElement.style.setProperty('--keyboard-top', `${viewport?.offsetTop || 0}px`);
       }

@@ -1,0 +1,107 @@
+/* Presentation only. Remove data-polish from <html> to use the previous theme. */
+[data-polish] .game-shell {
+  --shell-ink:#f5f8f1;
+  --shell-muted:#bed2ca;
+  --shell-panel-solid:#122624;
+  --shell-panel:#122624f7;
+  --shell-cyan:#85e8f6;
+  --shell-line:#c9fff033;
+  --shell-green:#c6f87f;
+  --shell-control-bg:#1a3230;
+  --surface:#091514;
+  --space:clamp(12px,1.4vw,20px);
+  --radius:16px;
+  --caption:clamp(.8rem,1.02vw,.94rem);
+  --duration:160ms;
+  font-variant-numeric:tabular-nums;
+}
+[data-polish] .game-shell :is(button,a,input,select,summary,[tabindex]):focus-visible {
+  outline:3px solid var(--shell-cyan);
+  outline-offset:2px;
+}
+[data-polish] .game-shell :is(.mission-card,#map,.globe-zoom button, #flagChoices button):focus-visible { outline-offset:-4px; }
+[data-polish] .game-shell :is(button,a) { transition-duration:var(--duration); transition-property:background-color,color,border-color,transform; }
+[data-polish] .app[data-page="home"],[data-polish] .app-nav { background:var(--surface); }
+[data-polish] .game-shell :is(.mission-card,.setup-panel,#resultsDialog,#profileDialog) { border-radius:var(--radius); }
+[data-polish] .game-shell :is(.setup-scroll,.results-content) { padding:var(--space); }
+[data-polish] .game-shell :is(.message,#resultSummary,#gameRules) { font-size:var(--caption); }
+[data-polish] .game-shell .control .message { line-height:1.42; min-height:1.42em; }
+[data-polish] .game-shell #resultsDialog .result-stats strong { font-variant-numeric:tabular-nums; }
+[data-polish] #welcome { background:radial-gradient(ellipse 47% 63% at 74% 36%,#13544966,transparent 95%); }
+[data-polish] .welcome-hero { padding-block:clamp(24px,3.3vw,56px); }
+[data-polish] #welcome h1 { font-size:clamp(64px,7vw,106px); letter-spacing:-.04em; word-spacing:.04em; }
+[data-polish] #welcome .welcome-description { margin-block:18px 22px; }
+[data-polish] #quickPlay {
+  padding-block:12px;
+  background:linear-gradient(110deg,#153433,#122623);
+  border-color:#8fddd450;
+}
+[data-polish] #quickPlay .quick-label { color:var(--shell-cyan); font-weight:700; padding-right:12px; border-right:1px solid #79b4a9a1; }
+[data-polish] #quickPlay:hover { border-color:var(--shell-cyan); text-decoration:none; }
+[data-polish] #welcome .practice-links { font-size:var(--caption); }
+[data-polish] .game-shell .message:is(.good,.bad,.hint,.duplicate,.timeout) { font-weight:650; }
+[data-polish] .game-shell .review-row small { color:var(--shell-cyan); }
+[data-polish] .game-shell #resultsDialog .result-actions button { min-height:46px; }
+@media (max-width:760px) and (min-height:501px) {
+  [data-polish] #welcome { background:radial-gradient(ellipse 74% 48% at 50% 25%,#1354496b,transparent 90%); }
+  [data-polish] .welcome-hero { display:grid; grid-template-columns:minmax(0,1fr); justify-items:center; gap:0; padding:19px 0 26px; }
+  [data-polish] .welcome-copy { display:contents; }
+  [data-polish] #welcome .eyebrow { margin-bottom:9px; }
+  [data-polish] #welcome h1 { font-size:clamp(34px,10vw,60px); line-height:1.05; text-align:center; }
+  [data-polish] #welcome h1 br { display:none; }
+  [data-polish] #welcome h1 em::before { content:" "; }
+  [data-polish] #welcome .welcome-description {
+    text-align:center; margin:9px 0 4px; font-size:clamp(.83rem,3.6vw,.96rem); line-height:1.4;
+    max-width:42ch; text-wrap:balance;
+  }
+  [data-polish] #welcome .welcome-orbit { grid-row:4; margin:10px auto 35px; width:min(72vw,36dvh,328px); }
+  [data-polish] #welcome .welcome-orbit.unavailable { aspect-ratio:auto; width:100%; margin:20px auto; }
+  [data-polish] #welcome .welcome-orbit.unavailable .country-spot { max-width:100%; }
+  [data-polish] #welcome :is(.play-actions,#dailyStart,#quickPlay) { width:100%; max-width:480px; }
+  [data-polish] #welcome .play-actions button { min-height:48px; }
+  [data-polish] #welcome .orbit-tip { bottom:-18px; }
+  [data-polish] #welcome #dailyStart { padding-block:11px; }
+  [data-polish] #welcome #globePause { top:2%; right:-5%; }
+  [data-polish] #welcome .globe-zoom { right:-9%; }
+  [data-polish] #welcome .country-spot { max-width:calc(100% - 15px); left:-8%; }
+  [data-polish] #welcome .mission-card h3 { overflow-wrap:anywhere; }
+}
+@media (max-width:365px) and (min-height:501px) {
+  [data-polish] #welcome .eyebrow { display:none; }
+  [data-polish] #welcome .welcome-orbit { grid-row:3; width:min(67vw,32dvh); margin:6px auto 28px; }
+  [data-polish] #welcome .country-spot { max-width:calc(100% - 5px); left:-16%; }
+  [data-polish] #welcome #spotOpen { gap:6px; padding:6px 8px; }
+  [data-polish] #welcome #spotNext { padding:0 12px; }
+  [data-polish] .welcome-hero { padding:11px 0 18px; }
+  [data-polish] #welcome .welcome-description { font-size:.8rem; }
+  [data-polish] #welcome .play-actions button { min-height:44px; }
+  [data-polish] #welcome #dailyStart { padding:9px; }
+}
+@media (max-height:500px) and (min-width:600px) {
+  [data-polish] .welcome-hero { padding:12px 0 26px; }
+  [data-polish] #welcome h1 { font-size:clamp(30px,4.8vw,48px); line-height:1.1; }
+  [data-polish] #welcome h1 br { display:none; }
+  [data-polish] #welcome h1 em::before { content:" "; }
+  [data-polish] #welcome .welcome-description { margin:8px 0 12px; font-size:13px; }
+  [data-polish] .game-shell :is(.message,#gameRules) { font-size:13px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  [data-polish] .game-shell { --duration:0ms; }
+}
+@media (forced-colors:active) {
+  [data-polish] .game-shell :focus-visible { outline-color:Highlight!important; }
+}
+/* Decorative setup art comes from the same local catalogue icon. */
+@media (min-height:720px) {
+  [data-polish] .challenge-setup #challengeSetupArt {
+    display:grid; margin:0 0 20px; height:clamp(78px,12dvh,130px); overflow:hidden;
+    border-radius:14px; --accent:var(--shell-green); --tint:#214334;
+  }
+  [data-polish] .challenge-setup #challengeSetupArt svg {
+    max-width:180px; width:84%; height:82%; stroke:var(--accent); fill:var(--tint); stroke-width:2.5;
+    stroke-linejoin:round; stroke-linecap:round; touch-action:auto;
+  }
+}
+[data-polish] .challenge-setup h2:focus-visible {
+  outline:none; text-decoration:underline 2px var(--shell-cyan); text-underline-offset:6px;
+}

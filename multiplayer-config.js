@@ -18,7 +18,14 @@ const defaultCountryMemoryFlags = Object.freeze({
   PLAYER_PROFILES_ENABLED: true,
   PLAYER_STATS_ENABLED: true,
   REMOTE_PROFILE_SYNC_ENABLED: false,
-  ANSWER_FEEDBACK_ENABLED: true
+  ANSWER_FEEDBACK_ENABLED: true,
+  // Local solo releases. These switches do not affect the room engine.
+  BORDER_RUSH_ENABLED: true,
+  ATLAS_CHAIN_ENABLED: true,
+  COUNTRY_DETECTIVE_ENABLED: true,
+  LANDMARK_HUNTER_ENABLED: true,
+  GLOBE_DROP_ENABLED: true,
+  SURVIVAL_ENABLED: true
 });
 window.COUNTRY_MEMORY_FLAGS = Object.freeze({
   ...defaultCountryMemoryFlags,

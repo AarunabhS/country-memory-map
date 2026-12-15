@@ -100,20 +100,56 @@
       const fallbackDevice = id();
       const savedDevice = readJson(storage, DEVICE_KEY, null);
       this.deviceToken = typeof savedDevice === 'string' && savedDevice.length >= 20 ? savedDevice : fallbackDevice;
-      try { storage?.setItem(DEVICE_KEY, JSON.stringify(this.deviceToken)); } catch {}
-      const saved = readJson(storage, PLAYERS_KEY, {});
-      this.data = { deviceToken: this.deviceToken, activeProfileId: saved.activeProfileId || null, profiles: Array.isArray(saved.profiles) ? saved.profiles.map(profile => ({ ...emptyProfile(profile), ...profile, stats: mergeStats(profile.stats), mastery: { countries: profile.mastery?.countries || [], capitals: profile.mastery?.capitals || [] } })) : [], settings: { answerEffects: EFFECTS.includes(saved.settings?.answerEffects) ? saved.settings.answerEffects : 'normal' } };
-      if (!this.data.activeProfileId && this.data.profiles[0]) this.data.activeProfileId = this.data.profiles[0].id;
+      // If the device has unreadable data, never replace it with an empty save.
+      this.available = Boolean(storage);
+      let saved = {};
+      try {
+        const raw = storage?.getItem(PLAYERS_KEY);
+        if (raw != null) {
+          const value = JSON.parse(raw);
+          if (value && Array.isArray(value.profiles)) saved = value;
+          else this.available = false;
+        }
+      } catch { this.available = false; }
+      try { storage?.setItem(DEVICE_KEY, JSON.stringify(this.deviceToken)); }
+      catch { this.available = false; }
+      const profiles = [];
+      for (const item of saved.profiles || []) {
+        if (!item || typeof item.id !== 'string' || !item.id) { this.available = false; continue; }
+        const modeStats = {};
+        if (item.modeStats != null && (typeof item.modeStats !== 'object' || Array.isArray(item.modeStats))) this.available = false;
+        for (const [mode, stats] of Object.entries(item.modeStats || {})) {
+          if (!mode.split(':').every(Boolean) || !stats || typeof stats !== 'object' || Array.isArray(stats)) {
+            this.available = false;
+            continue;
+          }
+          modeStats[mode] = stats;
+        }
+        const mastery = {};
+        for (const key of ['countries','capitals']) {
+          const list = item.mastery?.[key] ?? [];
+          if (!Array.isArray(list)) this.available = false;
+          mastery[key] = Array.isArray(list) ? list : [];
+        }
+        profiles.push({ ...emptyProfile(item), stats: mergeStats(item.stats || {}), modeStats, mastery });
+      }
+      this.data = { deviceToken: this.deviceToken, activeProfileId: saved.activeProfileId || null, profiles, settings: { answerEffects: EFFECTS.includes(saved.settings?.answerEffects) ? saved.settings.answerEffects : 'normal' } };
+      if (!this.active && this.data.profiles[0]) this.data.activeProfileId = this.data.profiles[0].id;
       this.service?.setDeviceToken(this.deviceToken);
     }
     get active() { return this.data.profiles.find(profile => profile.id === this.data.activeProfileId) || null; }
     get profiles() { return this.data.profiles; }
     onChange(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
     emit() { this.save(); for (const listener of this.listeners) listener(this.active, this.data); }
-    save() { try { this.storage?.setItem(PLAYERS_KEY, JSON.stringify(this.data)); } catch {} }
+    save() {
+      if (!this.available) return;
+      try { this.storage.setItem(PLAYERS_KEY, JSON.stringify(this.data)); }
+      catch { this.available = false; }
+    }
     async initialize() {
-      this.emit();
+      // Mount already renders local data. A passive tab must not write it back.
       if (!this.remoteSyncEnabled) return this.active;
+      this.emit();
       try { this.syncState = 'syncing'; this.emit(); const response = await this.service.listProfiles(); this.mergeRemote(response.profiles || []); this.syncState = 'idle'; this.emit(); await this.syncPending(); }
       catch { this.syncState = 'offline'; this.emit(); }
       return this.active;
@@ -329,7 +365,10 @@
       const $ = idValue => this.root.querySelector(`#${idValue}`), views = { profile: $('profileView'), create: $('profileCreateView'), switch: $('profileSwitchView'), recover: $('profileRecoverView'), settings: $('profileSettingsView') };
       Object.entries(views).forEach(([name, element]) => { if (element) element.hidden = this.view !== name; });
       $('profileDialogTitle').textContent = this.view === 'create' ? 'Create Player' : this.view === 'switch' ? 'Switch player' : this.view === 'recover' ? 'Recover Player' : this.view === 'settings' ? 'Profile settings' : 'Your profile';
-      $('profileStatus').textContent = this.remoteProfileSyncEnabled ? (this.manager.syncState === 'syncing' ? 'Stats syncing…' : this.manager.syncState === 'offline' ? 'Playing offline. Stats will sync when the connection returns.' : '') : 'Saved on this device';
+      $('profileStatus').textContent = this.remoteProfileSyncEnabled ? (this.manager.syncState === 'syncing' ? 'Stats syncing…' : this.manager.syncState === 'offline' ? 'Playing offline. Stats will sync when the connection returns.' : '') : this.manager.available
+        ? 'Saved on this device' : 'Storage unavailable. Profile changes last until you reload. Your existing save is untouched.';
+      const savedNote = this.root.querySelector('.profile-local-note');
+      if (savedNote) savedNote.hidden = !this.manager.available;
       $('profileAvatar').textContent = active?.initials || 'P'; $('profileChipName').textContent = active?.nickname || 'Create player'; $('profileLargeAvatar').textContent = active?.initials || 'P';
       if (!active) return;
       $('profileNickname').textContent = active.nickname; $('profileRealName').textContent = active.realName; $('profileMemberSince').textContent = active.createdAt ? `Member since ${new Date(active.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}` : '';

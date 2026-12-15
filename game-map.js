@@ -6,7 +6,15 @@ window.createGameMap = function (bridge, onPick) {
   hitLayer.id = 'gameHitTargets'; feedbackLayer.id = 'gameFeedbackLayer'; svg.querySelector('#mapViewport').append(hitLayer, feedbackLayer);
   let clickMode = false, countries = [], lastRegion = null, gesture = null, pointerCount = 0;
   let keyboardCountries = [], keyboardIndex = -1, lastPointerUp = -Infinity;
-  function units() { const v = bridge.getView(), box = svg.getBoundingClientRect(); return Math.max(v.w / box.width, v.h / box.height); }
+  function units() {
+    // Use the actual SVG scale. The outer CSS box includes the border and
+    // understates the size needed for a 44px touch target after a pinch.
+    const matrix = svg.getScreenCTM?.();
+    const scale = matrix && Math.hypot(matrix.a, matrix.b);
+    if (scale > 0) return 1 / scale;
+    const view = bridge.getView();
+    return Math.max(view.w / Math.max(1, svg.clientWidth), view.h / Math.max(1, svg.clientHeight));
+  }
   function clearFeedback() {
     for (const r of bridge.regionRecords) r.path.classList.remove('game-good', 'game-bad', 'game-reveal', 'game-pending');
     feedbackLayer.replaceChildren();
@@ -52,6 +60,15 @@ window.createGameMap = function (bridge, onPick) {
   }
   function flashCountry(id, intensity = 'full') { feedback(id, 'good', false, intensity); pulseTarget(id, 'country', intensity); }
   function pulseCapital(id, intensity = 'full') { pulseTarget(id, 'capital', intensity); }
+  // A view change replaces the hit layer. Recreate the cursor from the
+  // selected country so keyboard focus survives zoom and orientation changes.
+  function drawKeyboardCursor() {
+    const r = keyboardCountries[keyboardIndex];
+    if (!r || !clickMode) return;
+    svg.querySelector('.keyboard-cursor')?.remove();
+    const ring = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    ring.setAttribute('class','keyboard-cursor');ring.setAttribute('cx',r.labelX);ring.setAttribute('cy',r.labelY);ring.setAttribute('r',12*units()); hitLayer.append(ring);
+  }
   function renderTargets() {
     hitLayer.replaceChildren();
     if (!clickMode) return;
@@ -78,6 +95,7 @@ window.createGameMap = function (bridge, onPick) {
       marker.setAttribute('class', 'game-hit-marker'); marker.setAttribute('aria-hidden', 'true');
       hitLayer.append(point, marker);
     }
+    drawKeyboardCursor();
   }
   function prepare(question, country) {
     clearFeedback(); bridge.clear();
@@ -136,12 +154,13 @@ window.createGameMap = function (bridge, onPick) {
     keyboardCountries = bridge.labelRecords.filter(r => r.mode === 'countries' && r.isCountry)
       .sort((a,b)=>a.labelY-b.labelY || a.labelX-b.labelX);
     if (e.key === 'Enter' || e.key === ' ') { if (keyboardIndex >= 0) onPick(keyboardCountries[keyboardIndex].id); return; }
-    keyboardIndex = (keyboardIndex + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1) + keyboardCountries.length) % keyboardCountries.length;
+    const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+    if (!keyboardCountries.length) return;
+    keyboardIndex = (keyboardIndex < 0 ? (step === 1 ? 0 : keyboardCountries.length - 1)
+      : (keyboardIndex + step + keyboardCountries.length) % keyboardCountries.length);
     const r = keyboardCountries[keyboardIndex], v = bridge.getView();
     if (r.labelX<v.x || r.labelX>v.x+v.w || r.labelY<v.y || r.labelY>v.y+v.h) bridge.setView({...v,x:r.labelX-v.w/2,y:r.labelY-v.h/2});
-    svg.querySelector('.keyboard-cursor')?.remove();
-    const ring = document.createElementNS('http://www.w3.org/2000/svg','circle');
-    ring.setAttribute('class','keyboard-cursor');ring.setAttribute('cx',r.labelX);ring.setAttribute('cy',r.labelY);ring.setAttribute('r',12*units()); hitLayer.append(ring);
+    drawKeyboardCursor();
     svg.setAttribute('aria-label',`Map location ${keyboardIndex+1} of ${keyboardCountries.length}. Use arrows to move, Enter to choose.`);
   });
   window.addEventListener('mapviewchange', renderTargets);
@@ -150,7 +169,11 @@ window.createGameMap = function (bridge, onPick) {
     start(region, dataset) { countries = dataset; bridge.gameActive = true; bridge.gameRegion = region; bridge.setMode('countries'); bridge.clear(); bridge.selectRegion(region); lastRegion = region; },
     prepare, feedback, flashCountry, pulseCapital, pending, clearPending, clearFeedback,
     mark(id) { bridge.mark(id); },
-    end() { clickMode = false; svg.classList.remove('click-game'); hitLayer.replaceChildren(); svg.removeAttribute('tabindex'); },
+    end() {
+      clickMode = false; keyboardIndex = -1; gesture = null; pointerCount = 0;
+      svg.classList.remove('click-game'); hitLayer.replaceChildren(); svg.removeAttribute('tabindex');
+      svg.setAttribute('aria-label','Interactive world map with country names hidden');
+    },
     restore() { this.end(); clearFeedback(); bridge.gameActive = false; bridge.gameRegion = 'World'; bridge.clear(); bridge.selectRegion('World'); },
     enableClick(value) { clickMode = value; renderTargets(); }
   };

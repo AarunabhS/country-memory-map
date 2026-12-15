@@ -3,10 +3,8 @@ import { geometryTo3dPieces, getRenderableCountryFeatures } from "./country-geom
 const GOOGLE_SCRIPT_ID = "country-memory-map-google-maps";
 const GOOGLE_CALLBACK_NAME = "__countryMemoryMapGoogleReady";
 const GOOGLE_RENDERER_TIMEOUT_MS = 25000;
-const LOCAL_TEXTURE_WIDTH = 1440;
-const LOCAL_TEXTURE_HEIGHT = 720;
-const LOCAL_RENDER_LIMIT = 440;
-const LOCAL_CONSTRAINED_RENDER_LIMIT = 300;
+const LOCAL_RENDER_LIMIT = 1200;
+const LOCAL_CONSTRAINED_RENDER_LIMIT = 820;
 const LOCAL_FRAME_INTERVAL_MS = 50;
 const LOCAL_CONSTRAINED_FRAME_INTERVAL_MS = 66;
 let googleMapsPromise;
@@ -120,56 +118,83 @@ export class LegacyMapAdapter extends MapAdapter {
   }
 }
 
-function texturePoint(point, previousX = null) {
-  let x = ((Number(point.lng) + 180) / 360) * LOCAL_TEXTURE_WIDTH;
-  if (previousX !== null) {
-    while (x - previousX > LOCAL_TEXTURE_WIDTH / 2) x -= LOCAL_TEXTURE_WIDTH;
-    while (previousX - x > LOCAL_TEXTURE_WIDTH / 2) x += LOCAL_TEXTURE_WIDTH;
-  }
-  return {
-    x,
-    y: ((90 - Number(point.lat)) / 180) * LOCAL_TEXTURE_HEIGHT,
-  };
-}
-
-function traceTextureRing(context, ring, offsetX = 0) {
-  let previousX = null;
-  ring.forEach((point, index) => {
-    const projected = texturePoint(point, previousX);
-    previousX = projected.x;
-    if (index === 0) context.moveTo(projected.x + offsetX, projected.y);
-    else context.lineTo(projected.x + offsetX, projected.y);
+// Precompute the unit sphere once. Each frame only needs a camera rotation,
+// with no per-pixel texture lookup or country-ID bitmap.
+function sphereRing(points) {
+  const vertices = new Float32Array(points.length * 3);
+  points.forEach(({ lat, lng }, index) => {
+    const phi = lat * Math.PI / 180;
+    const theta = lng * Math.PI / 180;
+    vertices[index * 3] = Math.cos(phi) * Math.sin(theta);
+    vertices[index * 3 + 1] = Math.sin(phi);
+    vertices[index * 3 + 2] = Math.cos(phi) * Math.cos(theta);
   });
-  context.closePath();
+  return vertices;
 }
 
-function drawTexturePieces(context, pieces, { fill, stroke = null, lineWidth = 1 } = {}) {
-  for (const offsetX of [-LOCAL_TEXTURE_WIDTH, 0, LOCAL_TEXTURE_WIDTH]) {
-    context.beginPath();
-    pieces.forEach((piece) => {
-      traceTextureRing(context, piece.outer, offsetX);
-      piece.holes.forEach((hole) => traceTextureRing(context, hole, offsetX));
-    });
-    context.fillStyle = fill;
-    context.fill("evenodd");
-    if (stroke) {
-      context.strokeStyle = stroke;
-      context.lineWidth = lineWidth;
-      context.stroke();
+function traceRing(ctx, vertices, { sine, cosine, tilt, north }, closed = true) {
+  let first = -1;
+  let px, py, pz, exit;
+  // Start closed rings on the near hemisphere so each exit has a matching
+  // re-entry. Join them along the limb, never straight across the ocean.
+  const stride = vertices.length - 3;
+  let end = stride;
+  for (let step = 0; step <= end; step += 3) {
+    const i = step > stride ? step - stride : step;
+    const forward = vertices[i] * sine + vertices[i + 2] * cosine;
+    const depth = forward * north + vertices[i + 1] * tilt;
+    if (first < 0 && depth < 0 && closed) continue;
+    const x = vertices[i] * cosine - vertices[i + 2] * sine;
+    const y = forward * tilt - vertices[i + 1] * north;
+    if (first < 0) {
+      first = i;
+      if (closed) end += first;
+      if (depth >= 0) ctx.moveTo(x, y);
+    } else {
+      if ((depth >= 0) !== (pz >= 0)) {
+        const t = pz / (pz - depth);
+        const angle = Math.atan2(py + t * (y - py), px + t * (x - px));
+        if (depth < 0) {
+          ctx.lineTo(Math.cos(angle), Math.sin(angle));
+          exit = angle;
+        } else if (closed) {
+          ctx.arc(0, 0, 1, exit, angle, Math.sin(angle - exit) < 0);
+        } else {
+          ctx.moveTo(Math.cos(angle), Math.sin(angle));
+        }
+      }
+      if (depth >= 0) ctx.lineTo(x, y);
     }
+    px = x;
+    py = y;
+    pz = depth;
   }
+  if (closed && first >= 0) ctx.closePath();
+  return first >= 0;
 }
 
-function colorCode(index) {
-  const value = index + 1;
-  return value;
+function traceCountry(context, record, camera) {
+  context.beginPath();
+  let visible = false;
+  for (const ring of record.rings) {
+    if (traceRing(context, ring, camera)) visible = true;
+  }
+  return visible;
+}
+
+const grid = [];
+for (let lat = -60; lat <= 60; lat += 30) {
+  grid.push(sphereRing(Array.from({ length: 181 }, (_, i) => ({ lat, lng: i * 2 - 180 }))));
+}
+for (let lng = -180; lng < 180; lng += 30) {
+  grid.push(sphereRing(Array.from({ length: 91 }, (_, i) => ({ lat: i * 2 - 90, lng }))));
 }
 
 function localStateStyle(state = "normal") {
   if (state === "selected") return { fill: "#75b7cc", stroke: "#dffaff", lineWidth: 2.4 };
   if (state === "correct") return { fill: "#43b985", stroke: "#dcffed", lineWidth: 2.6 };
   if (state === "incorrect") return { fill: "#cf6270", stroke: "#ffe4e7", lineWidth: 2.6 };
-  return { fill: "#496678", stroke: "#91aebb", lineWidth: 1.15 };
+  return { fill: "#77c9ae", stroke: "#224b4b", lineWidth: 1.4 };
 }
 
 export class LocalGlobeAdapter extends MapAdapter {
@@ -178,20 +203,7 @@ export class LocalGlobeAdapter extends MapAdapter {
     this.kind = "local-globe";
     this.onCountryClick = onCountryClick || (() => {});
     this.context = null;
-    this.textureCanvas = null;
-    this.textureContext = null;
-    this.idCanvas = null;
-    this.idContext = null;
-    this.texturePixels = null;
-    this.idPixels = null;
-    this.output = null;
-    this.lookupLongitude = null;
-    this.lookupY = null;
-    this.lookupShade = null;
-    this.lookupRim = null;
-    this.visibleIndexes = null;
     this.countries = new Map();
-    this.countryByColor = new Map();
     this.rotation = 0.54;
     this.zoom = 1;
     this.latitude = 0.14;
@@ -232,183 +244,108 @@ export class LocalGlobeAdapter extends MapAdapter {
     return { renderer: this.kind, ready: true };
   }
 
-  createTextureCanvases() {
-    this.textureCanvas = document.createElement("canvas");
-    this.textureCanvas.width = LOCAL_TEXTURE_WIDTH;
-    this.textureCanvas.height = LOCAL_TEXTURE_HEIGHT;
-    this.textureContext = this.textureCanvas.getContext("2d", { alpha: false });
-    this.idCanvas = document.createElement("canvas");
-    this.idCanvas.width = LOCAL_TEXTURE_WIDTH;
-    this.idCanvas.height = LOCAL_TEXTURE_HEIGHT;
-    this.idContext = this.idCanvas.getContext("2d", { alpha: false, willReadFrequently: true });
-  }
-
   async setCountryGeometry(data) {
     const countries = getRenderableCountryFeatures(data);
     if (!countries.length) return { count: 0, ready: false };
-    if (!this.textureCanvas) this.createTextureCanvases();
-
     this.countries.clear();
-    this.countryByColor.clear();
     countries.forEach((country, index) => {
-      const pieces = geometryTo3dPieces(country.geometry, { maxPoints: 150, maxPieces: 10 });
+      const pieces = geometryTo3dPieces(country.geometry, { maxPoints: 4000, maxPieces: 30 });
       if (!pieces.length) return;
-      const code = colorCode(index);
-      const record = { ...country, pieces, colorCode: code, state: "normal" };
-      this.countries.set(country.id, record);
-      this.countryByColor.set(code, record);
+      const rings = pieces.flatMap(piece => [piece.outer, ...piece.holes]).filter(ring => ring.length).map(sphereRing);
+      this.countries.set(country.id, { ...country, rings, colorCode: index + 1, state: "normal" });
     });
-    this.rebuildTextures();
     this.render();
     this.onStatus({ type: "geometry-ready", renderer: this.kind, count: this.countries.size });
-    return { count: this.countries.size, ready: true };
+    return { count: this.countries.size, ready: this.countries.size > 0 };
   }
 
-  drawGraticule() {
-    const context = this.textureContext;
-    context.save();
-    context.strokeStyle = "rgba(135, 181, 203, .18)";
-    context.lineWidth = 1;
-    for (let longitude = -150; longitude <= 180; longitude += 30) {
-      const x = ((longitude + 180) / 360) * LOCAL_TEXTURE_WIDTH;
-      context.beginPath();
-      context.moveTo(x, 0);
-      context.lineTo(x, LOCAL_TEXTURE_HEIGHT);
-      context.stroke();
-    }
-    for (let latitude = -60; latitude <= 60; latitude += 30) {
-      const y = ((90 - latitude) / 180) * LOCAL_TEXTURE_HEIGHT;
-      context.beginPath();
-      context.moveTo(0, y);
-      context.lineTo(LOCAL_TEXTURE_WIDTH, y);
-      context.stroke();
-    }
-    context.restore();
-  }
-
-  rebuildTextures() {
-    if (!this.textureContext || !this.idContext) return;
-    const ocean = this.textureContext.createLinearGradient(0, 0, LOCAL_TEXTURE_WIDTH, LOCAL_TEXTURE_HEIGHT);
-    ocean.addColorStop(0, "#15374a");
-    ocean.addColorStop(0.54, "#0b293b");
-    ocean.addColorStop(1, "#061a2b");
-    this.textureContext.fillStyle = ocean;
-    this.textureContext.fillRect(0, 0, LOCAL_TEXTURE_WIDTH, LOCAL_TEXTURE_HEIGHT);
-    this.drawGraticule();
-
-    this.idContext.fillStyle = "#000000";
-    this.idContext.fillRect(0, 0, LOCAL_TEXTURE_WIDTH, LOCAL_TEXTURE_HEIGHT);
-    this.countries.forEach((record) => {
-      const style = localStateStyle(record.state);
-      drawTexturePieces(this.textureContext, record.pieces, {
-        ...style,
-        stroke: this.bordersVisible ? style.stroke : null,
-      });
-      const red = (record.colorCode >> 16) & 255;
-      const green = (record.colorCode >> 8) & 255;
-      const blue = record.colorCode & 255;
-      drawTexturePieces(this.idContext, record.pieces, { fill: `rgb(${red}, ${green}, ${blue})` });
-    });
-    this.texturePixels = this.textureContext.getImageData(0, 0, LOCAL_TEXTURE_WIDTH, LOCAL_TEXTURE_HEIGHT).data;
-    this.idPixels = this.idContext.getImageData(0, 0, LOCAL_TEXTURE_WIDTH, LOCAL_TEXTURE_HEIGHT).data;
+  countryStyle(record) {
+    const style = localStateStyle(record.state);
+    const land = ["#84d6af", "#71c7ad", "#a3e1ae", "#55bfa6", "#b2df94", "#83d1ba"];
+    if (record.state === "normal") style.fill = land[record.colorCode % land.length];
+    return style;
   }
 
   resize() {
     if (!this.container || !this.context) return;
     const bounds = this.container.getBoundingClientRect();
     const available = Math.min(bounds.width || 420, bounds.height || bounds.width || 420);
-    const size = Math.max(220, Math.min(this.renderProfile.renderLimit, Math.round(available)));
-    if (this.container.width === size && this.container.height === size) return;
+    const scale = Math.min(2.5, Math.max(1.5, globalThis.devicePixelRatio || 1));
+    const size = Math.max(220, Math.min(this.renderProfile.renderLimit, Math.round(available * scale)));
+    if (this.radius && this.container.width === size && this.container.height === size) return;
     this.container.width = size;
     this.container.height = size;
-    this.output = this.context.createImageData(size, size);
     this.buildLookup(size);
     this.render();
   }
 
   buildLookup(size) {
-    const count = size * size;
-    this.lookupLongitude = new Float32Array(count);
-    this.lookupLongitude.fill(Number.NaN);
-    this.lookupY = new Uint16Array(count);
-    this.lookupShade = new Uint8Array(count);
-    this.lookupRim = new Uint8Array(count);
-    const visibleIndexes = [];
-    this.output?.data?.fill(0);
-
-    const center = (size - 1) / 2;
-    const radius = center * 0.96 * this.zoom;
-    const cosine = Math.cos(this.latitude);
-    const sine = Math.sin(this.latitude);
-    for (let y = 0; y < size; y += 1) {
-      const normalizedY = (center - y) / radius;
-      for (let x = 0; x < size; x += 1) {
-        const normalizedX = (x - center) / radius;
-        const distance = normalizedX * normalizedX + normalizedY * normalizedY;
-        if (distance > 1) continue;
-        const z = Math.sqrt(Math.max(0, 1 - distance));
-        const worldY = cosine * normalizedY + sine * z;
-        const worldZ = -sine * normalizedY + cosine * z;
-        const longitude = Math.atan2(normalizedX, worldZ);
-        const latitude = Math.asin(Math.max(-1, Math.min(1, worldY)));
-        const index = y * size + x;
-        visibleIndexes.push(index);
-        this.lookupLongitude[index] = longitude / (Math.PI * 2) + 0.5;
-        this.lookupY[index] = Math.max(0, Math.min(LOCAL_TEXTURE_HEIGHT - 1, Math.floor(((Math.PI / 2 - latitude) / Math.PI) * LOCAL_TEXTURE_HEIGHT)));
-        const light = Math.max(0, normalizedX * -0.28 + normalizedY * 0.32 + z * 0.9);
-        this.lookupShade[index] = Math.round(255 * (0.54 + light * 0.46));
-        this.lookupRim[index] = Math.round(54 * Math.pow(1 - z, 1.7));
-      }
-    }
-    this.visibleIndexes = Uint32Array.from(visibleIndexes);
-  }
-
-  drawLoadingGlobe() {
-    if (!this.context || !this.container) return;
-    const size = this.container.width;
-    const center = size / 2;
-    const radius = size * 0.46 * this.zoom;
-    this.context.clearRect(0, 0, size, size);
-    const gradient = this.context.createRadialGradient(center - radius * 0.34, center - radius * 0.4, radius * 0.08, center, center, radius);
-    gradient.addColorStop(0, "#315e72");
-    gradient.addColorStop(0.56, "#12374b");
-    gradient.addColorStop(1, "#061827");
-    this.context.fillStyle = gradient;
-    this.context.beginPath();
-    this.context.arc(center, center, radius, 0, Math.PI * 2);
-    this.context.fill();
-    this.context.strokeStyle = "rgba(177, 224, 240, .52)";
-    this.context.lineWidth = 1.4;
-    this.context.stroke();
+    this.radius = size * 0.48 * this.zoom;
   }
 
   render() {
-    if (!this.context || !this.output || !this.container) return;
-    if (!this.texturePixels) {
-      this.drawLoadingGlobe();
-      return;
+    const ctx = this.context;
+    if (!ctx || !this.radius) return;
+    const size = this.container.width;
+    const camera = {
+      sine: Math.sin(this.rotation), cosine: Math.cos(this.rotation),
+      tilt: Math.sin(this.latitude), north: Math.cos(this.latitude),
+    };
+    this.camera = camera;
+    ctx.clearRect(0, 0, size, size);
+    ctx.save();
+    ctx.translate(size / 2, size / 2);
+    ctx.scale(this.radius, this.radius);
+    ctx.beginPath();
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
+    ctx.clip();
+    const ocean = ctx.createLinearGradient(-0.6, -0.9, 0.7, 0.85);
+    ocean.addColorStop(0, "#287d94");
+    ocean.addColorStop(0.5, "#124963");
+    ocean.addColorStop(1, "#051c36");
+    ctx.fillStyle = ocean;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.beginPath();
+    for (const line of grid) traceRing(ctx, line, camera, false);
+    ctx.strokeStyle = "rgba(177,239,255,0.18)";
+    ctx.lineWidth = 0.0025;
+    ctx.stroke();
+    ctx.lineJoin = "round";
+    for (const country of this.countries.values()) {
+      if (!traceCountry(ctx, country, camera)) continue;
+      const style = this.countryStyle(country);
+      ctx.fillStyle = style.fill;
+      ctx.fill("evenodd");
+      if (this.bordersVisible) {
+        ctx.lineWidth = style.lineWidth * 0.0028;
+        ctx.strokeStyle = style.stroke;
+        ctx.stroke();
+      }
     }
-    const destination = this.output.data;
-    const longitudeOffset = this.rotation / (Math.PI * 2);
-    for (let position = 0; position < this.visibleIndexes.length; position += 1) {
-      const index = this.visibleIndexes[position];
-      const baseLongitude = this.lookupLongitude[index];
-      const outputOffset = index * 4;
-      let u = baseLongitude + longitudeOffset;
-      u -= Math.floor(u);
-      const textureX = Math.min(LOCAL_TEXTURE_WIDTH - 1, Math.floor(u * LOCAL_TEXTURE_WIDTH));
-      const textureOffset = (this.lookupY[index] * LOCAL_TEXTURE_WIDTH + textureX) * 4;
-      const shade = this.lookupShade[index] / 255;
-      const rim = this.lookupRim[index];
-      destination[outputOffset] = Math.min(255, this.texturePixels[textureOffset] * shade + rim * 0.2);
-      destination[outputOffset + 1] = Math.min(255, this.texturePixels[textureOffset + 1] * shade + rim * 0.75);
-      destination[outputOffset + 2] = Math.min(255, this.texturePixels[textureOffset + 2] * shade + rim);
-      destination[outputOffset + 3] = 255;
-    }
-    this.context.putImageData(this.output, 0, 0);
+    const light = ctx.createRadialGradient(-0.36, -0.44, 0, -0.15, -0.2, 1.2);
+    light.addColorStop(0, "rgba(220,255,232,0.22)");
+    light.addColorStop(0.55, "rgba(3,24,42,0)");
+    light.addColorStop(1, "rgba(0,14,33,0.78)");
+    ctx.fillStyle = light;
+    ctx.fillRect(-1, -1, 2, 2);
+    const rim = ctx.createRadialGradient(0, 0, 0.88, 0, 0, 1);
+    rim.addColorStop(0, "rgba(100,225,255,0)");
+    rim.addColorStop(0.9, "rgba(100,225,255,0.18)");
+    rim.addColorStop(1, "rgba(192,248,255,0.87)");
+    ctx.fillStyle = rim;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+
+  setRotationPaused(paused) {
+    this.rotationPaused = Boolean(paused);
+    if (!this.rotationPaused) return this.startAnimation();
+    if (this.animationFrame !== null) cancelAnimationFrame(this.animationFrame);
+    this.animationFrame = null;
   }
 
   startAnimation() {
+    if (this.rotationPaused) return;
     if (this.animationFrame !== null || !this.interactionEnabled || this.reducedMotion?.matches) return;
     const animate = (timestamp) => {
       if (!this.interactionEnabled || this.reducedMotion?.matches) {
@@ -438,20 +375,20 @@ export class LocalGlobeAdapter extends MapAdapter {
     const canvas = this.container;
     canvas.addEventListener("pointerdown", (event) => {
       if (!this.interactionEnabled) return;
-      this.drag = { pointerId: event.pointerId, x: event.clientX, rotation: this.rotation, moved: false };
+      this.drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, rotation: this.rotation, moved: false };
       canvas.classList.add("is-dragging");
       canvas.setPointerCapture?.(event.pointerId);
     }, { signal });
     canvas.addEventListener("pointermove", (event) => {
       if (!this.drag || this.drag.pointerId !== event.pointerId) return;
       const difference = event.clientX - this.drag.x;
-      this.drag.moved = this.drag.moved || Math.abs(difference) > 5;
-      this.rotation = this.drag.rotation + difference * 0.006;
+      this.drag.moved = this.drag.moved || Math.hypot(difference, event.clientY - this.drag.y) > 5;
+      this.rotation = this.drag.rotation - difference * 0.006;
       this.requestInteractionRender();
     }, { signal });
     const endDrag = (event) => {
       if (!this.drag || this.drag.pointerId !== event.pointerId) return;
-      const click = !this.drag.moved;
+      const click = event.type === "pointerup" && !this.drag.moved && this.interactionEnabled;
       this.drag = null;
       canvas.classList.remove("is-dragging");
       if (click) this.selectAt(event.clientX, event.clientY);
@@ -459,13 +396,17 @@ export class LocalGlobeAdapter extends MapAdapter {
     canvas.addEventListener("pointerup", endDrag, { signal });
     canvas.addEventListener("pointercancel", endDrag, { signal });
     canvas.addEventListener("wheel", (event) => {
-      if (!this.interactionEnabled) return;
+      if (!this.interactionEnabled || document.activeElement !== canvas || event.ctrlKey) return;
       event.preventDefault();
       this.setZoom(this.zoom + (event.deltaY < 0 ? 0.05 : -0.05));
     }, { passive: false, signal });
     canvas.addEventListener("keydown", (event) => {
       if (!this.interactionEnabled) return;
-      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        const box = canvas.getBoundingClientRect();
+        this.selectAt(box.left + box.width / 2, box.top + box.height / 2);
+      } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
         this.rotation += event.key === "ArrowLeft" ? -0.16 : 0.16;
         this.render();
@@ -497,20 +438,14 @@ export class LocalGlobeAdapter extends MapAdapter {
   }
 
   selectAt(clientX, clientY) {
-    if (!this.idPixels || !this.container) return false;
+    if (!this.camera || !this.container || !this.context) return false;
     const bounds = this.container.getBoundingClientRect();
-    const x = Math.floor(((clientX - bounds.left) / bounds.width) * this.container.width);
-    const y = Math.floor(((clientY - bounds.top) / bounds.height) * this.container.height);
-    if (x < 0 || y < 0 || x >= this.container.width || y >= this.container.height) return false;
-    const lookupIndex = y * this.container.width + x;
-    const baseLongitude = this.lookupLongitude[lookupIndex];
-    if (Number.isNaN(baseLongitude)) return false;
-    let u = baseLongitude + this.rotation / (Math.PI * 2);
-    u -= Math.floor(u);
-    const textureX = Math.min(LOCAL_TEXTURE_WIDTH - 1, Math.floor(u * LOCAL_TEXTURE_WIDTH));
-    const textureOffset = (this.lookupY[lookupIndex] * LOCAL_TEXTURE_WIDTH + textureX) * 4;
-    const code = (this.idPixels[textureOffset] << 16) | (this.idPixels[textureOffset + 1] << 8) | this.idPixels[textureOffset + 2];
-    const country = this.countryByColor.get(code);
+    const x = ((clientX - bounds.left) / bounds.width - 0.5) * this.container.width / this.radius;
+    const y = ((clientY - bounds.top) / bounds.height - 0.5) * this.container.height / this.radius;
+    if (!(x * x + y * y <= 1)) return false;
+    // Use the same geometry and camera as the frame that was actually shown.
+    const country = [...this.countries.values()].reverse().find(record =>
+      traceCountry(this.context, record, this.camera) && this.context.isPointInPath(x, y, "evenodd"));
     if (!country) return false;
     this.onCountryClick({ id: country.id, name: country.name, feature: country.feature, position: null });
     return true;
@@ -534,19 +469,25 @@ export class LocalGlobeAdapter extends MapAdapter {
 
   resetCamera() {
     this.rotation = 0.54;
-    this.setZoom(1);
+    this.latitude = 0.14;
+    this.zoom = 1;
+    this.buildLookup(this.container.width);
     this.render();
     this.onStatus({ type: "reset", renderer: this.kind });
   }
 
-  focusCountry(id) {
+  focusCountry(id, point) {
     const record = this.countries.get(id);
-    const properties = record?.feature?.properties || {};
-    const longitude = Number(properties.LABEL_X);
-    const latitude = Number(properties.LABEL_Y);
-    if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return false;
+    if (!record || !this.container) return false;
+    const properties = record.feature?.properties || {};
+    // Home retains its original cartographic label and tilt limit. A location
+    // question supplies a reviewed GeoJSON [longitude, latitude] pair instead.
+    if (point !== undefined && (!Array.isArray(point) || point.length !== 2)) return false;
+    const [longitude,latitude] = point ?? [Number(properties.LABEL_X),Number(properties.LABEL_Y)];
+    if (!Number.isFinite(longitude) || !Number.isFinite(latitude) ||
+        Math.abs(longitude) > 180 || Math.abs(latitude) > 90) return false;
     this.rotation = longitude * Math.PI / 180;
-    this.latitude = Math.max(-1.2, Math.min(1.2, latitude * Math.PI / 180));
+    this.latitude = point ? latitude * Math.PI / 180 : Math.max(-1.2, Math.min(1.2, latitude * Math.PI / 180));
     this.zoom = 1.04;
     this.buildLookup(this.container.width);
     this.render();
@@ -571,12 +512,6 @@ export class LocalGlobeAdapter extends MapAdapter {
     const record = this.countries.get(id);
     if (!record) return false;
     record.state = state;
-    const style = localStateStyle(record.state);
-    drawTexturePieces(this.textureContext, record.pieces, {
-      ...style,
-      stroke: this.bordersVisible ? style.stroke : null,
-    });
-    this.texturePixels = this.textureContext.getImageData(0, 0, LOCAL_TEXTURE_WIDTH, LOCAL_TEXTURE_HEIGHT).data;
     this.render();
     return true;
   }
@@ -585,20 +520,17 @@ export class LocalGlobeAdapter extends MapAdapter {
     const record = this.countries.get(id);
     if (!record) return false;
     record.state = "normal";
-    this.rebuildTextures();
     this.render();
     return true;
   }
 
   clearAllCountryStates() {
     this.countries.forEach((record) => { record.state = "normal"; });
-    this.rebuildTextures();
     this.render();
   }
 
   setBordersVisible(visible) {
     this.bordersVisible = Boolean(visible);
-    this.rebuildTextures();
     this.render();
   }
 
@@ -622,11 +554,8 @@ export class LocalGlobeAdapter extends MapAdapter {
     this.abortController = null;
     this.resizeObserver = null;
     this.motionChangeHandler = null;
-    this.texturePixels = null;
-    this.idPixels = null;
-    this.visibleIndexes = null;
+    this.camera = null;
     this.countries.clear();
-    this.countryByColor.clear();
     super.destroy();
   }
 }
