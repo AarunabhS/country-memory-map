@@ -8,6 +8,13 @@
       "when": 1788729700584,
       "tag": "0000_wild_smasher",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797438316841,
+      "tag": "0001_game_defaults",
+      "breakpoints": true
     }
   ]
 }

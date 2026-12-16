@@ -1,3 +1,4 @@
+import {settingsRequest} from './settings.mjs';
 import {makeRoom,joinRoom,member,roomAction,syncRoom,publicRoom,createChallenge,RoomError} from './room-engine.mjs';
 const productionOrigins=new Set(['https://www.arunabhosom.com','https://aarunabhs.github.io']);
 const localHostnames=new Set(['localhost','127.0.0.1','[::1]']);
@@ -20,13 +21,15 @@ export class D1Store {
  async rate(key,now,ttl=120000){const r=await this.db.prepare('INSERT INTO rate_limits(key,count,expires_at) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1 RETURNING count').bind(key,now+ttl).first();return r.count;}
  async cleanup(now){await this.db.batch([this.db.prepare('DELETE FROM rate_limits WHERE expires_at < ?').bind(now),this.db.prepare('DELETE FROM rooms WHERE expires_at < ?').bind(now-86400000)]);}
 }
-export async function handle(request,store,now=Date.now()){
+export async function handle(request,store,now=Date.now(),env={}){
  const url=new URL(request.url),origin=request.headers.get('Origin');
  const headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization','Access-Control-Max-Age':'600'};
- if(origin&&isAllowedOrigin(origin))headers['Access-Control-Allow-Origin']=origin;
+ const settingsRoute=['/settings','/owner/settings'].includes(url.pathname);
+ const allowed=isAllowedOrigin(origin)||(settingsRoute&&origin==='https://arunabhosom.com');
+ if(origin&&allowed)headers['Access-Control-Allow-Origin']=origin;
  const send=(body,status=200)=>new Response(JSON.stringify(body),{status,headers});
  try{
- if(origin&&!isAllowedOrigin(origin))throw new RoomError('ORIGIN_DENIED','This website is not allowed to use this service.',403);
+ if(origin&&!allowed)throw new RoomError('ORIGIN_DENIED','This website is not allowed to use this service.',403);
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(url.pathname==='/health')return send({ok:true,service:'Country Memory Map Friends',serverNow:now});
  if(!['GET','POST'].includes(request.method))throw new RoomError('METHOD','Unsupported method.',405);
@@ -36,6 +39,7 @@ export async function handle(request,store,now=Date.now()){
  const key=await hash(ip+':'+Math.floor(now/60000));
  const [rate,initialRow]=await Promise.all([store.rate(key,now),roomMatch?store.get(roomMatch[1]):Promise.resolve(null)]);
  if(rate>1800)throw new RoomError('RATE_LIMITED','Too many requests. Please wait a minute.',429);
+ if(settingsRoute)return await settingsRequest({request,store,env,now,send,key});
  const codeMatch=roomMatch;
  let input={};if(request.method==='POST'){if(!request.headers.get('Content-Type')?.includes('application/json'))throw new RoomError('CONTENT_TYPE','Use JSON requests.',415);const body=await request.text();if(body.length>250000)throw new RoomError('TOO_LARGE','Request too large.',413);try{input=JSON.parse(body);}catch{throw new RoomError('INVALID_JSON','Invalid request.');}}
  if(request.method==='POST'&&['/rooms','/challenges'].includes(url.pathname)){
@@ -62,4 +66,4 @@ export async function handle(request,store,now=Date.now()){
  throw new RoomError('BUSY','The room is busy. Please retry.',409);
  }catch(error){if(error instanceof RoomError)return send({error:error.code,message:error.message,serverNow:now},error.status);console.error('Friends request failed:',error.message);return send({error:'SERVICE_ERROR',message:'Connection interrupted. Please retry.',serverNow:now},500);}
 }
-export default {async fetch(request,env,ctx){const store=new D1Store(env.DB);if(Math.random()<0.01)ctx.waitUntil(store.cleanup(Date.now()));return handle(request,store);}};
+export default {async fetch(request,env,ctx){const store=new D1Store(env.DB);if(Math.random()<0.01)ctx.waitUntil(store.cleanup(Date.now()));return handle(request,store,Date.now(),env);}};

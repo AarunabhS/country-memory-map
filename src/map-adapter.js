@@ -451,8 +451,8 @@ export class LocalGlobeAdapter extends MapAdapter {
     return true;
   }
 
-  setZoom(value) {
-    const next = Math.max(0.82, Math.min(1.04, value));
+  setZoom(value, maximum = 1.04) {
+    const next = Math.max(0.82, Math.min(maximum, value));
     if (next === this.zoom) return;
     this.zoom = next;
     this.buildLookup(this.container.width);

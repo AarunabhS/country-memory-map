@@ -6,18 +6,23 @@ const text = value => typeof value === 'string' && value.length <= 320;
 const valid = record => {
   const last = record?.last;
   return record?.version === 1 && record.best && typeof record.best === 'object' &&
-    !Array.isArray(record.best) && Object.keys(record.best).length <= 400 &&
-    Object.entries(record.best).every(([k,n]) => /^(timed|practice|standard)\.(?:[A-Z]{3}|all)$/.test(k) && natural(n)) &&
+    !Array.isArray(record.best) && Object.keys(record.best).length <= 24000 &&
+    Object.entries(record.best).every(([k,n]) => /^(timed(?:[5-9]|[1-9]\d|1[01]\d|120)?|practice|standard(?:3|10)?)\.(?:[A-Z]{3}|all)$/.test(k) && natural(n)) &&
     last && ['score','correct','attempts','skips','total','elapsed'].every(key => natural(last[key])) &&
     ['complete','manual','chain','lives','timeout','exhausted'].includes(last.reason) &&
+    (last.settings?.seconds === undefined || (natural(last.settings.seconds) && last.settings.seconds >= 5 && last.settings.seconds <= 120)) &&
+    (last.settings?.count === undefined || [3,5,10].includes(last.settings.count)) &&
     typeof last.settings?.timed === 'boolean' && /^(?:[A-Z]{3}|all)$/.test(last.settings.anchor) &&
     Array.isArray(last.review) && last.review.length <= 195 &&
     last.review.every(r => r && text(r.title) && text(r.detail) && typeof r.missed === 'boolean');
 };
 
-export function bestKey({timed,anchor}, mode) {
+export function bestKey({timed,anchor,seconds,count}, mode) {
   const clock = ['border-rush','atlas-chain','survival'].includes(mode);
-  return (clock ? (timed ? 'timed' : 'practice') : 'standard') + '.' + anchor;
+  const custom = seconds && seconds !== (mode === 'border-rush' ? 60 : 20);
+  const category = clock ? (timed ? 'timed' + (custom ? seconds : '') : 'practice')
+    : 'standard' + (count && count !== 5 ? count : '');
+  return category + '.' + anchor;
 }
 
 export function openRecords({ storage, playerId, mode, version = 1 }) {

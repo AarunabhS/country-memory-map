@@ -1,5 +1,5 @@
 import { shuffled } from './geography.js';
-import { photoMedia, locationMedia } from './media.js';
+import { photoMedia, locationMedia } from './media.js?v=20261216';
 
 export function withChoices(question, countries, random = Math.random, level = 1) {
   const target = countries.find(c=>c.country_id === question.target);
@@ -39,7 +39,7 @@ export async function locationQuestions(countries,feature) {
   }));
 }
 
-export async function prepareSeries(mode,countries,random = Math.random,feature = id=>window.GameMap.feature(id)) {
+export async function prepareSeries(mode,countries,random = Math.random,feature = id=>window.GameMap.feature(id),count = 5) {
   if (mode === 'survival') {
     const { survivalPools,survivalDeck } = await import('./survival.js');
     // Partial data or one failed dynamic import must not take down the deck.
@@ -66,8 +66,8 @@ export async function prepareSeries(mode,countries,random = Math.random,feature 
     if (!q) continue;
     seen.add(q.target);
     questions.push(q);
-    if (questions.length === 5) break;
+    if (questions.length === count) break;
   }
-  if (questions.length < 5) throw new Error('Incomplete question set');
+  if (questions.length < count) throw new Error('Incomplete question set');
   return { questions };
 }

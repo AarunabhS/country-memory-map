@@ -11,12 +11,12 @@
   <link rel="stylesheet" href="game.css?v=20260912-desktop-viewport1">
   <link rel="stylesheet" href="flag-game.css?v=20260911-mobile-viewport2">
   <link rel="stylesheet" href="multiplayer.css?v=20260913-fast-flags">
-  <link rel="stylesheet" href="player-profile.css?v=20260911-mobile-viewport2">
+  <link rel="stylesheet" href="player-profile.css?v=20261216">
   <link rel="stylesheet" href="game-shell.css?v=20261215">
   <link rel="stylesheet" href="quiz-game.css?v=20260911-mobile-viewport2">
   <link rel="stylesheet" href="daily.css?v=20261215">
-  <link rel="stylesheet" href="app.css?v=20261215">
-  <link rel="stylesheet" href="challenges.css?v=20261215">
+  <link rel="stylesheet" href="app.css?v=20261216">
+  <link rel="stylesheet" href="challenges.css?v=20261216">
   <link rel="stylesheet" href="polish.css?v=20261215">
 </head>
 <body>
@@ -32,7 +32,7 @@
           <span>Profile</span>
         </button>
       </div>
-      <button id="appHome" type="button">Home</button><button id="exitRoom" type="button" hidden>Leave room</button>
+      <button id="exitRoom" type="button" hidden>Leave room</button><button id="appHome" type="button">Home</button>
     </nav>
     <section id="welcome" aria-labelledby="welcomeTitle">
       <div class="welcome-hero">
@@ -145,9 +145,10 @@
         <button type="button" id="capitalModeButton" aria-pressed="false">Capitals</button>
       </div>
       <div class="score" id="score">0 found</div>
-      <button type="button" id="mapTools" aria-expanded="false" aria-controls="revealButton resetButton continentButtons">Tools</button>
+      <button type="button" id="mapTools" aria-expanded="false" aria-controls="revealButton resetButton continentButtons mapPlayer">Tools</button>
       <button type="button" id="revealButton">Reveal names</button>
       <button type="button" id="resetButton">Reset</button>
+      <button type="button" id="mapPlayer" aria-haspopup="dialog" hidden>Create player</button>
     </div>
 
     <div class="continentbar" id="continentButtons" role="group" aria-label="Choose continent"></div>
@@ -218,7 +219,7 @@
     });
   </script>
   <script src="flag-data.js?v=20260908-flags1"></script>
-  <script src="game-core.js?v=20261215"></script>
+  <script src="game-core.js?v=20261216"></script>
   <script src="countries-data.js?v=20260910-mobile-perf2"></script>
   <script src="capitals-data.js"></script>
   <script src="voice-input.js?v=20260922-voice15"></script>
@@ -229,11 +230,11 @@
   <script src="flag-component.js?v=20260908-flags1"></script>
   <script src="country-outline.js?v=20260908-flags1"></script>
   <script src="multiplayer-config.js?v=20261215"></script>
-  <script src="player-system.js?v=20261215"></script>
+  <script src="player-system.js?v=20261216"></script>
   <script src="game-shell.js?v=20260910-recovery"></script>
-  <script src="game-ui.js?v=20261215"></script>
+  <script src="game-ui.js?v=20261216"></script>
   <script src="multiplayer-service.js?v=20260913-fast-flags"></script>
   <script src="multiplayer-ui.js?v=20261215"></script>
-  <script type="module" src="src/app.js?v=20261215"></script>
+  <script type="module" src="src/app.js?v=20261216"></script>
 </body>
 </html>

@@ -1,13 +1,13 @@
-import { ChallengeRound } from './round.js';
+import { ChallengeRound } from './round.js?v=20261216';
 import { verifiedBorders, atlasTable } from './geography.js';
-import { openRecords } from './records.js';
+import { openRecords } from './records.js?v=20261216';
 
 const rules = {
   'border-rush': ['Name all the land neighbours of one country. Each distinct answer fills a slot and earns one point. Repeats cost nothing.', '60 seconds'],
   'atlas-chain': ['Start each country with the last letter of the previous country. Use each just once. Aliases count, but the name shown on the map decides the letter. Earn one point per link.', '20 seconds per link'],
   'country-detective': ['Identify five countries. Start at 1,000 points each. Every miss or extra clue cuts 200 points. Miss the fifth clue and the answer is revealed for zero.'],
   'landmark-hunter': ['Five landmarks, four choices each. Pick the country for one point. Use a descriptive clue any time, at no cost.'],
-  'globe-drop': ['Identify the country at the centre of the globe. Five locations, one point each. You can use the geographic clue for free.'],
+  'globe-drop': ['Identify the country at the centre of the globe. Five locations, one point each. Scroll or swipe up and down on the globe to zoom. The text clue is free.'],
   survival: ['Try to survive 30 questions with three lives. Flags, capitals, borders, landmarks and locations get harder every five correct answers. Earn one point per answer. A mistake or timeout costs one life.', '20 seconds per question'],
 };
 
@@ -22,7 +22,7 @@ const localOnly = 'Storage unavailable. Scores will last only until this page cl
 
 // The app host owns history, exit confirmation, end, replay, Home and dialog
 // dismissal. All challenge-specific nodes and subscriptions have one lifetime.
-export function createChallenge({ app, route, countries, player }) {
+export function createChallenge({ app, route, countries, player, defaults = {} }) {
   const mode = route.slug, [description,limit] = rules[mode];
   const border = mode === 'border-rush', chain = mode === 'atlas-chain';
   const detective = mode === 'country-detective', survival = mode === 'survival';
@@ -35,7 +35,7 @@ export function createChallenge({ app, route, countries, player }) {
   const name = id => byId.get(id)?.canonical_name || 'Unknown';
   let storage;
   try { storage = window.localStorage; } catch { /* private browsing */ }
-  const records = openRecords({ storage, playerId:player?.id, mode });
+  let records = openRecords({ storage, playerId:player?.id, mode });
   const $ = id => document.getElementById(id);
   const panel = app.querySelector('.setup-panel');
   const dialog = $('resultsDialog');
@@ -94,23 +94,38 @@ export function createChallenge({ app, route, countries, player }) {
   $('freeMap').textContent = 'Back to games';
   document.title = route.label + ' · Country Memory Map';
   $('paceLabel').hidden = !limit;
-  if (limit) {
-    pace.options[1].textContent = 'Timed · ' + limit;
-    pace.value = records.last?.settings.timed ? 'timed' : 'practice';
-  }
   $('anchorLabel').hidden = !border && !chain;
   if (border || chain) {
     $('anchorLabel').querySelector('span').textContent = border ? 'Target country' : 'First country';
     const eligible = [...(borders || atlas).keys()].map(id => byId.get(id));
     eligible.sort((a,b) => a.canonical_name.localeCompare(b.canonical_name,'en'));
     for (const c of eligible) anchor.add(new Option(c.canonical_name,c.iso_code));
-    anchor.value = records.last?.settings.anchor || (border ? 'DEU' : 'IND');
-    if (!anchor.value) anchor.selectedIndex = 0;
   }
-  function config() { return { timed:!!limit && pace.value === 'timed', anchor:anchor.value || 'all' }; }
+  let edited = false;
+  const normalSeconds = border ? 60 : 20;
+  function apply(values) {
+    defaults = values;
+    const last = records.last?.settings;
+    if (limit) {
+      pace.value = values.pace || (last?.timed ? 'timed' : 'practice');
+      pace.options[1].textContent = 'Timed · ' + limit.replace(/^\d+/,values.seconds || normalSeconds);
+    } else {
+      $('challengeRules').textContent = description.replace(/five/i,values.count || 5);
+    }
+    if (border || chain) {
+      anchor.value = values.anchor || last?.anchor || (border ? 'DEU' : 'IND');
+      if (!anchor.value) anchor.selectedIndex = 0;
+    }
+  }
+  apply(defaults);
+  function config() {
+    const timed = !!limit && pace.value === 'timed';
+    return {timed,anchor:anchor.value || 'all',...(timed ? {seconds:defaults.seconds || normalSeconds} : {}),
+      ...(!limit ? {count:defaults.count || 5} : {})};
+  }
   function label(s) {
     const c = byIso.get(s.anchor);
-    return [c?.canonical_name, limit ? (s.timed ? 'Timed' : 'Practice') : 'Five questions'].filter(Boolean).join(' · ');
+    return [c?.canonical_name, limit ? (s.timed ? (s.seconds || normalSeconds)+'s' : 'Practice') : (s.count || 5)+' questions'].filter(Boolean).join(' · ');
   }
   function updateBest() {
     const best = records.best(config());
@@ -126,6 +141,7 @@ export function createChallenge({ app, route, countries, player }) {
   function reset() {
     startVersion++;
     loading = false;
+    if ($('profileChip')) $('profileChip').disabled = false;
     releaseQuestion();
     round?.dispose();
     round = null;
@@ -147,19 +163,21 @@ export function createChallenge({ app, route, countries, player }) {
   function focus() {
     if (!disposed && !panel.hidden) $('challengeTitle').focus({preventScroll:true});
   }
+  function showLast() {
+    const last = records.last;
+    $('lastChallenge').hidden = !last;
+    if (last) $('lastChallenge').textContent = 'Last result · ' + last.score.toLocaleString() + (last.score === 1 ? ' point · ' : ' points · ') + label(last.settings);
+  }
   function setup() {
     reset();
-    $('gameTitle').textContent = 'Solo games';
+    $('gameTitle').textContent = route.label;
     app.classList.add('choosing');
     app.classList.remove('round-ended');
     panel.hidden = scroll.hidden = startRow.hidden = $('freeMap').hidden = false;
     stage.hidden = $('endGame').hidden = true;
     startButton.disabled = (border || chain) && !anchor.length;
     if (startButton.disabled) error.textContent = 'No verified countries are available. Choose another game or reload.';
-    if (records.last) {
-      $('lastChallenge').hidden = false;
-      $('lastChallenge').textContent = 'Last result · ' + records.last.score.toLocaleString() + (records.last.score === 1 ? ' point · ' : ' points · ') + label(records.last.settings);
-    }
+    showLast();
     updateBest();
     scroll.scrollTop = 0;
     shell('setup');
@@ -171,7 +189,7 @@ export function createChallenge({ app, route, countries, player }) {
   }
   function updateHud() {
     $('challengeProgress').textContent = border ? round.correct + ' / ' + round.neighbours.length + ' found'
-      : chain ? 'Link ' + round.number : survival ? 'Question ' + round.number : round.number + ' / 5';
+      : chain ? 'Link ' + round.number : survival ? 'Question ' + round.number : round.number + ' / ' + round.limit;
     $('challengeScore').textContent = 'Score ' + round.score.toLocaleString();
     $('challengeLives').hidden = !survival;
     if (survival) $('challengeLives').textContent = 'Lives ' + round.lives;
@@ -325,6 +343,7 @@ export function createChallenge({ app, route, countries, player }) {
     if (settings.anchor !== 'all') anchor.value = settings.anchor;
     const startId = ++startVersion;
     loading = true;
+    if ($('profileChip')) $('profileChip').disabled = true;
     anchor.disabled = pace.disabled = startButton.disabled = $('lastChallenge').disabled = true;
     startButton.firstChild.textContent = 'Preparing round… ';
     startButton.setAttribute('aria-busy','true');
@@ -332,13 +351,14 @@ export function createChallenge({ app, route, countries, player }) {
       const anchorId = byIso.get(settings.anchor)?.country_id;
       let series;
       if (!border && !chain) {
-        const { prepareSeries } = await import('./topics.js');
+        const { prepareSeries } = await import('./topics.js?v=20261216');
         if (disposed || startVersion !== startId) return;
-        series = await prepareSeries(mode,countries);
+        series = await prepareSeries(mode,countries,undefined,undefined,settings.count);
         if (disposed || startVersion !== startId) return;
       }
-      round = new ChallengeRound({mode,timed:settings.timed,anchor:anchorId,atlas,neighbours:borders?.get(anchorId),...series});
+      round = new ChallengeRound({mode,timed:settings.timed,seconds:settings.seconds,count:settings.count,anchor:anchorId,atlas,neighbours:borders?.get(anchorId),...series});
       loading = false;
+      if ($('profileChip')) $('profileChip').disabled = false;
       $('gameTitle').textContent = route.label;
       app.classList.remove('choosing','round-ended');
       panel.hidden = scroll.hidden = startRow.hidden = $('freeMap').hidden = true;
@@ -495,7 +515,7 @@ export function createChallenge({ app, route, countries, player }) {
   };
   startButton.onclick = () => start();
   $('lastChallenge').onclick = () => results(records.last);
-  anchor.onchange = pace.onchange = updateBest;
+  anchor.onchange = pace.onchange = () => { edited = true; updateBest(); };
   document.addEventListener('keydown',event => {
     if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey || dialog.open || !round) return;
     if (event.repeat && ['Enter',' ','1','2','3','4'].includes(event.key) && event.target !== input) {
@@ -511,6 +531,16 @@ export function createChallenge({ app, route, countries, player }) {
   window.addEventListener('pageshow',tick,{signal:events.signal});
   return {
     focus, setup, finish,
+    rename(active) { if (!round && !loading) { player = active; updateBest(); } },
+    refresh(active,values,remote) {
+      if (round || loading || disposed || (remote && edited)) return;
+      player = active;
+      records = openRecords({storage,playerId:player?.id,mode});
+      edited = false;
+      apply(values);
+      updateBest();
+      showLast();
+    },
     retry() { if (dialog.open && settings) void start(settings); },
     lifecycle() {
       return {state:dialog.open || round?.reason ? 'results' : round ? 'playing' : 'setup',family:'challenge',variant:mode};

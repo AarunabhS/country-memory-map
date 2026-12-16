@@ -103,7 +103,7 @@ export function locationMedia(nodes, site) {
     nodes.visual.replaceChildren(wrapper);
     let map, frame;
     async function render() {
-      const { LocalGlobeAdapter } = await import('../map-adapter.js?v=20261215');
+      const { LocalGlobeAdapter } = await import('../map-adapter.js?v=20261216');
       if (signal.aborted) return;
       map = new LocalGlobeAdapter();
       map.setRotationPaused(true);
@@ -114,6 +114,7 @@ export function locationMedia(nodes, site) {
       if (signal.aborted) return;
       if (!status.ready || !map.focusCountry(site.target,site.point) || !map.setCountryState(site.target,'selected')) return done(false);
       wrapper.classList.add('located');
+      if (wrapper.closest('[data-challenge="globe-drop"]')) enableZoom(wrapper,canvas,map,signal);
       // No game input until the camera and marker are painted.
       frame = requestAnimationFrame(()=> {
         if (signal.aborted) return;
@@ -129,4 +130,47 @@ export function locationMedia(nodes, site) {
       map?.destroy();
     };
   });
+}
+
+// Keep the question's target fixed. Only the projection scale can change.
+function enableZoom(wrapper,canvas,map,signal) {
+  const controls = document.createElement('div');
+  controls.className = 'drop-zoom';
+  controls.innerHTML = '<button type="button" aria-label="Zoom out">−</button>'+
+    '<button type="button" aria-label="Reset globe zoom">100%</button>'+
+    '<button type="button" aria-label="Zoom in">+</button>';
+  wrapper.after(controls);
+  const [minus,reset,plus] = controls.children;
+  let scale = 1, frame, drag;
+  function zoom(value) {
+    scale = Math.max(.8,Math.min(5,value));
+    if (frame) return;
+    frame = requestAnimationFrame(()=>{
+      frame = null;
+      map.setZoom(1.04*scale,5.2);
+      reset.textContent = Math.round(scale*100)+'%';
+      reset.setAttribute('aria-label','Reset globe zoom, now '+reset.textContent);
+      minus.disabled = scale === .8;
+      plus.disabled = scale === 5;
+    });
+  }
+  minus.onclick = () => zoom(scale/1.25);
+  reset.onclick = () => zoom(1);
+  plus.onclick = () => zoom(scale*1.25);
+  canvas.addEventListener('wheel',event=>{
+    if (event.ctrlKey || event.metaKey || !event.deltaY) return;
+    event.preventDefault();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 200 : 1);
+    zoom(scale*Math.exp(-Math.max(-200,Math.min(200,delta))*.002));
+  },{passive:false,signal});
+  canvas.addEventListener('pointerdown',event=>{
+    if (!event.isPrimary || event.button !== 0) return;
+    canvas.setPointerCapture(event.pointerId);
+    drag = {id:event.pointerId,y:event.clientY,scale};
+  },{signal});
+  canvas.addEventListener('pointermove',event=>{
+    if (drag?.id === event.pointerId) zoom(drag.scale*Math.exp((drag.y-event.clientY)/100));
+  },{signal});
+  canvas.addEventListener('lostpointercapture',()=>{ drag = null; },{signal});
+  signal.addEventListener('abort',()=>{ cancelAnimationFrame(frame); controls.remove(); },{once:true});
 }

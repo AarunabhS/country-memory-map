@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Game defaults · Country Memory Map</title>
+<link rel="stylesheet" href="player-profile.css?v=20261216">
+</head><body class="owner-page">
+<main class="preferences">
+<p>COUNTRY MEMORY MAP</p>
+<h1>Site defaults</h1>
+<form id="login" method="post">
+<label>User ID<input required name="username" autocomplete="username"></label>
+<label>Password<input required name="password" autocomplete="current-password" type="password"></label>
+<button class="primary-button" disabled>Sign in</button><p role="status">Loading secure sign-in…</p>
+</form>
+<section hidden>
+<p>Publish starting settings for guests and players without personal preferences. Changes apply on the next page load. Save each game separately.</p>
+<form id="publish"><label>Game<select name="game"></select></label><div class="preferences-fields"></div>
+<button class="primary-button">Publish defaults</button>
+<button type="button" data-reset>Restore original defaults</button><p role="status"></p></form>
+<button id="logout">Sign out</button>
+</section></main>
+<script src="multiplayer-config.js?v=20261215"></script>
+<script type="module" src="src/owner.js"></script>
+</body></html>

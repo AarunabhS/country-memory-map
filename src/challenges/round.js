@@ -3,14 +3,16 @@
 let serial = 0;
 
 export class ChallengeRound {
-  constructor({ mode, timed = false, anchor, neighbours, atlas, questions, draw }) {
+  constructor({ mode, timed = false, seconds, count, anchor, neighbours, atlas, questions, draw }) {
     this.id = ++serial;
     this.mode = mode;
     this.anchor = anchor;
     this.neighbours = neighbours;
     this.atlas = atlas;
     this.timed = timed;
-    this.duration = timed ? (mode === 'border-rush' ? 60000 : 20000) : 0;
+    const duration = Number.isInteger(seconds) && seconds >= 5 && seconds <= 120 ? seconds : mode === 'border-rush' ? 60 : 20;
+    this.duration = timed ? duration * 1000 : 0;
+    this.limit = [3,5,10].includes(count) ? count : 5;
     this.draw = draw || (number => questions?.[number - 1]);
     this.lives = mode === 'survival' ? 3 : null;
     this.score = this.correct = this.attempts = this.skips = this.revision = 0;
@@ -111,7 +113,7 @@ export class ChallengeRound {
     const recap = landmark ? landmark.title + ', ' + landmark.location :
       topic === 'Location' ? this.question.fact : prompt;
     this.history.push({ target, topic, prompt:recap, kind, credit });
-    if (this.lives === 0 || (this.mode !== 'survival' && this.number === 5)) {
+    if (this.lives === 0 || (this.mode !== 'survival' && this.number === this.limit)) {
       this.ended = now;
       this.reason = this.lives === 0 ? 'lives' : 'complete';
     }

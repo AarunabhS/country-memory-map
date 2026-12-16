@@ -320,14 +320,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,ca
   gap:4px;
 }
 .app:is([data-free-map-active],.platform:not(.choosing)):not([data-page="friends"]) .app-nav {
-  left:max(6px,env(safe-area-inset-left)); right:auto; top:var(--safe-top); padding:0;
+  right:max(6px,env(safe-area-inset-right)); left:auto; top:env(safe-area-inset-top,0px); justify-content:flex-end; padding:0;
   background:transparent; border:none; width:var(--home-width);
 }
 .app:is([data-free-map-active],.platform:not(.choosing)):not([data-page="friends"]) .app-brand { display:none; }
 .app #appHome { padding-inline:10px; min-width:64px; }
 .app.platform:not(.choosing):not([data-page="friends"]) .platform-header,
 .app[data-free-map-active] .topbar {
-  margin-left:var(--home-width); padding:2px 4px; min-height:48px; gap:6px;
+  margin-right:var(--home-width); padding:2px 4px; min-height:48px; gap:6px;
   border:0; background:transparent; box-shadow:none; backdrop-filter:none;
 }
 .app.platform:not(.choosing) .platform-header h1 { font-size:17px; margin:0; }
@@ -392,7 +392,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,ca
 .app .control.wrong-answer .message { color:#ffceca; }
 @media(max-height:500px) and (min-width:600px) {
   .app.platform:not(.choosing):not([data-page="friends"]) .platform-header {
-    margin:0; padding:0; flex-wrap:wrap; justify-content:flex-end; gap:3px;
+    margin:0 var(--home-width) 0 0; padding:0; flex-wrap:wrap; justify-content:flex-end; gap:3px;
   }
   .app.platform:not(.choosing):not([data-page="friends"]) .platform-header > div {
     order:2; flex:0 0 100%; padding:3px 6px;
@@ -470,7 +470,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,ca
   padding:var(--safe-top) max(6px,env(safe-area-inset-right)) 4px max(6px,env(safe-area-inset-left));
 }
 .app.platform.keyboard-open:not(.choosing):not([data-page="friends"]) .app-nav { display:flex; }
-.app.platform.keyboard-open:not(.choosing):not([data-page="friends"]) .platform-header { display:flex; min-height:44px; margin-left:var(--home-width); grid-area:1/1; }
+.app.platform.keyboard-open:not(.choosing):not([data-page="friends"]) .platform-header { display:flex; min-height:44px; margin-right:var(--home-width); grid-area:1/1; }
 .app.platform.keyboard-open:not(.choosing) .platform-header #profileChip { display:none; }
 .app.platform.keyboard-open:not(.choosing) .platform-header h1 { font-size:14px; }
 .app.platform.keyboard-open:not(.choosing) :is(.map-shell,#flagGameView) { grid-area:2/1; min-height:0; overflow-y:auto; }
@@ -486,4 +486,23 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,ca
 .app.platform.keyboard-open:not(.choosing) #flagGameView > * { flex-shrink:0; }
 @media(prefers-reduced-motion:reduce) {
   #welcome, .setup-scroll, .app .control, dialog { scroll-behavior:auto!important; }
+}
+
+/* Reserve the same trailing slot in full and compact navigation. */
+.app:not([data-page="home"]) .app-nav { padding-right:max(6px,env(safe-area-inset-right)); }
+.app:not([data-page="home"]) #appHome { flex:none; width:64px; height:44px; margin:0; }
+.app.platform.choosing #profileChip { min-width:44px; max-width:min(42vw,220px); }
+#profileChipName { overflow:hidden; text-overflow:ellipsis; }
+.app.platform #profileAvatar { color:#132319; -webkit-text-fill-color:#132319; }
+@media(max-width:760px) {
+  .app.platform.choosing #profileChip { justify-content:center; padding-inline:6px; }
+  .app.platform.choosing #profileChip span:last-child { display:none; }
+}
+.app[data-page="friends"] .app-nav { height:48px; padding-block:0; }
+.app[data-free-map-active] #mapPlayer { min-height:44px; max-width:155px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+@media(max-width:760px), (max-height:500px) {
+  .app[data-free-map-active] #mapPlayer { display:none; }
+  .app[data-free-map-active]:has(#mapTools[aria-expanded=true]) #mapPlayer:not([hidden]) {
+    display:block; grid-column:1 / 4; grid-row:3; max-width:none;
+  }
 }

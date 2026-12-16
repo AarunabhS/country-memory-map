@@ -8,7 +8,8 @@
 .game-choices [data-challenge-link] .choice-icon svg { stroke:currentColor; fill:none; stroke-width:4; }
 .app[data-loading-challenge] :is(.setup-panel,#freeMap,#profileChip) { visibility:hidden; }
 /* Use the setup panel's scroll area and keep Start visible at every height. */
-.app[data-challenge] :is(#profileChip,.setup-panel > :not(.challenge-setup,.challenge-start)),
+.app[data-challenge]:not(.choosing) #profileChip,
+.app[data-challenge] .setup-panel > :not(.challenge-setup,.challenge-start),
 .app[data-challenge]:not(.choosing) :is(.continentbar,.control,.game-hud,.map-shell,#flagGameView) { display:none!important; }
 .app[data-challenge] .challenge-setup { overflow-wrap:anywhere; }
 .app[data-challenge] :is(.challenge-setup,#challengeSlots):focus-visible { outline-offset:-3px; }
@@ -157,7 +158,7 @@
   #challengeForm input { padding:6px; }
 }
 @media (max-height:500px) and (min-width:600px) {
-  .app.platform[data-challenge]:not(.choosing) .platform-header { flex-wrap:nowrap; margin-left:var(--home-width); }
+  .app.platform[data-challenge]:not(.choosing) .platform-header { flex-wrap:nowrap; margin-right:var(--home-width); }
   .app.platform[data-challenge]:not(.choosing) .platform-header > div { order:0; flex:1; }
   #challengeView .challenge-board { justify-content:safe center; }
   #challengeVisual svg { height:26dvh; }
@@ -223,3 +224,9 @@
   [data-challenge="atlas-chain"] #challengeView #challengeSlots { flex-wrap:nowrap; }
   #challengeSlots span { white-space:nowrap; min-width:max-content; }
 }
+[data-challenge="globe-drop"] #challengeVisual .location-orb canvas {
+  pointer-events:auto; touch-action:pan-x pinch-zoom; cursor:ns-resize;
+}
+#challengeVisual .drop-zoom { display:flex; gap:6px; margin-top:6px; }
+#challengeVisual .drop-zoom button { padding:4px 8px; font-size:18px; }
+#challengeVisual .drop-zoom button:nth-child(2) { font-size:14px; min-width:70px; }

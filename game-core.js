@@ -242,7 +242,8 @@
       if (!MODES[config.family]?.[config.variant]) throw new Error('Unknown game mode');
       const rules = MODES[config.family][config.variant];
       this.config = { difficulty: 'medium', region: 'World', ...config };
-      this.config.questionTime = [10,15,20,30].includes(Number(this.config.questionTime)) ? Number(this.config.questionTime) : 10;
+      const seconds = Number(config.questionTime);
+      this.config.questionTime = Number.isInteger(seconds) && seconds >= 5 && seconds <= 120 ? seconds : 10;
       const practice = config.practiceIds?.length ? new Set(config.practiceIds) : null;
       this.pool = this.countries.filter(c => (!practice || practice.has(c.country_id)) &&
         (config.variant !== 'continent' || c.continent === config.region) &&

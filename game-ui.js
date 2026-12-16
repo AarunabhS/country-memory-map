@@ -24,7 +24,32 @@
     let family = profile.data.lastMode.family, lastConfig = null, result = null, platform = true, feedbackTimer, startToken = 0, suppressResults = false;
     let hostedGame = false;
     // Only the routed solo session owns input, the deadline and results while mounted.
-    let challenge = null;
+    let challenge = null, soloRoute, setupEdited = false;
+    let defaultsFor = () => ({});
+    function applyDefaults() {
+      const {slug,variant,family:next} = soloRoute;
+      const values = defaultsFor(slug);
+      $('gameDifficulty').value = values.difficulty || (players?.active ? 'medium' : profile.data.difficulty);
+      $('gameRegion').value = values.region || 'Africa';
+      $('gameQuestionCount').value = values.questionCount || 20;
+      const time = $('gameQuestionTime');
+      time.querySelector('[data-custom]')?.remove();
+      const seconds = values.questionTime || 20;
+      if (![10,15,20,30].includes(seconds)) {
+        const custom = new Option(seconds+' seconds · solo',seconds);
+        custom.dataset.custom = '';
+        time.add(custom);
+      }
+      time.value = seconds;
+      chooseFamily(next,values.variant || variant);
+      if (hostedGame) renderShell('setup');
+    }
+    function refreshDefaults(slug,remoteUpdate=false) {
+      if (!soloRoute || (slug && slug !== soloRoute.slug) || !app.classList.contains('choosing') ||
+          (remoteUpdate && setupEdited) || !$('soloCountdown').hidden || $('startGame').hasAttribute('aria-busy')) return;
+      if (challenge) challenge.refresh(players?.active,defaultsFor(soloRoute.slug),remoteUpdate);
+      else applyDefaults();
+    }
     app.insertAdjacentHTML('afterbegin', `
       <header class="platform-header"><div><span class="brand-kicker">COUNTRY MEMORY MAP</span><h1 id="gameTitle">Choose your game</h1></div><button id="endGame" type="button" hidden>End round</button><button id="freeMap" type="button">Free map</button></header>
       <section class="game-hud" aria-label="Game statistics" hidden>
@@ -140,6 +165,14 @@
       } catch { return false; }
     }
     profileUI?.mount();
+    let activeId = players?.active?.id;
+    players?.onChange(active=>{
+      if (activeId !== active?.id) {
+        activeId = active?.id;
+        setupEdited = false;
+        refreshDefaults();
+      } else if (challenge) challenge.rename(active);
+    });
     players?.initialize().then(() => { /* Profiles are optional; never block entry to a game. */ });
     function tickSolo() {
       const at=Date.now(),s=engine.state;
@@ -255,7 +288,7 @@
         $('setupTitle').textContent = label;
         document.title = `${label} · Country Memory Map`;
       }
-      profile.select(c);
+
     }
     function updateRecent() {
       const recent = profile.data.recent.filter(r => r?.config && Number.isFinite(r.correct) && Number.isFinite(r.score)).slice(0, 5);
@@ -419,10 +452,10 @@
       if (quizGame) {
         window.QuizGame?.start({ tier: config.difficulty || 'all', questionCount: 10, countries, onEvent: onQuizEvent });
         $('endGame').hidden = false;
-        profile.select(config);
+        if (!players?.active) profile.select(config);
         return;
       }
-      try { const seed = crypto.getRandomValues(new Uint32Array(1))[0] || 1; const random = GeographyGame.seededRandom(seed); engine.random = () => random.next(); soloReplay = {seed,actions:[]}; queuedText = null; queuedCountry = null; engine.start({...config,seed}); profile.select(config); }
+      try { const seed = crypto.getRandomValues(new Uint32Array(1))[0] || 1; const random = GeographyGame.seededRandom(seed); engine.random = () => random.next(); soloReplay = {seed,actions:[]}; queuedText = null; queuedCountry = null; engine.start({...config,seed}); if (!players?.active) profile.select(config); }
       catch (error) {
         menu();
         $('setupError').textContent = error.message;
@@ -675,7 +708,7 @@
       $('practiceMissed').disabled = $('practiceMissed').hidden;
       // Replay submission requires an approved web origin. A portable file can
       // still offer normal Friends play through the hosted entry point on Home.
-      $('challengeFriends').hidden = globalThis.location?.protocol === 'file:' || (typeof window !== 'undefined' && window.COUNTRY_MEMORY_SINGLE_APP && !window.Friends) || !!practiceIds || r.capabilities?.challenge === false;
+      $('challengeFriends').hidden = globalThis.location?.protocol === 'file:' || (typeof window !== 'undefined' && window.COUNTRY_MEMORY_SINGLE_APP && !window.Friends) || !!practiceIds || r.capabilities?.challenge === false || (!isConquest && r.config.questionTime != null && ![10,15,20,30].includes(r.config.questionTime));
       $('challengeFriends').disabled = $('challengeFriends').hidden || !r.replay?.seed;
       const dialog = $('resultsDialog');
       dialog.showModal();
@@ -790,6 +823,8 @@
       renderShell('free-map');
     }
     function hostDeactivate({ reason = 'mode_change' } = {}) {
+      soloRoute = null;
+      setupEdited = false;
       challenge?.dispose();
       challenge = null;
       window.QuizGame?.deactivate();
@@ -813,12 +848,13 @@
       suppressResults = false;
       menu({ hosted: false });
     }
-    function hostOpenGame({ family: nextFamily, variant } = {}) {
+    function hostOpenGame({ family: nextFamily, variant, slug } = {}) {
       if (!MODES[nextFamily] || !MODES[nextFamily][variant]) throw new Error('That game setup is unavailable.');
       const current = engine.config || {};
       if (platform && engine.state.gameStatus === 'playing' && !remote && current.family === nextFamily && current.variant === variant) return window.CountryMemoryApp.getLifecycleState();
       hostDeactivate({ reason: 'mode_change' });
-      chooseFamily(nextFamily, variant);
+      soloRoute = {family:nextFamily,variant,slug};
+      applyDefaults();
       menu({ hosted: true });
       return window.CountryMemoryApp.getLifecycleState();
     }
@@ -926,10 +962,15 @@
 
     };
     window.CountryMemoryApp = {
+      installPreferences(install) {
+        defaultsFor = install({app,players,storage,countries,refresh:refreshDefaults});
+        refreshDefaults(null,true);
+      },
       openGame: hostOpenGame,
       openChallenge(create, route) {
         hostedGame = true;
-        challenge = create({ app, route, countries, player: players?.active });
+        soloRoute = route;
+        challenge = create({ app, route, countries, player: players?.active, defaults:defaultsFor(route.slug) });
         challenge.setup();
       },
       showGameCatalog: () => menu({ hosted: false }),
@@ -995,7 +1036,14 @@
     for (const name of ['Africa','Asia','Europe','North America','South America','Oceania']) $('gameRegion').add(new Option(`${name} · ${countries.filter(c=>c.continent===name).length} countries`,name));
     $('gameDifficulty').value=profile.data.difficulty;
     ['gameVariant','gameDifficulty','gameRegion','gameQuestionTime','gameQuestionCount'].forEach(id=>$(id).addEventListener('change',()=>{
+      setupEdited = true;
+      if (id === 'gameVariant' && family === 'flag' && soloRoute) {
+        const variant = $('gameVariant').value;
+        soloRoute = {family,variant,slug:'flag-'+variant};
+        applyDefaults();
+      }
       updateSetup();
+      if (!players?.active) profile.select(activeConfig());
       if (id === 'gameVariant') renderShell('setup');
       if (id === 'gameVariant') window.CountryMemoryApp.requestHostNavigation({ type: 'solo-selection', family, variant: $('gameVariant').value });
     }));

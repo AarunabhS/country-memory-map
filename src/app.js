@@ -5,6 +5,10 @@ const app = document.querySelector('.app');
 const home = document.getElementById('welcome');
 const exit = document.getElementById('exitRoom');
 const controller = window.CountryMemoryApp;
+if (controller?.installPreferences) {
+  import('./settings-editor.js').then(({installPreferences})=>controller.installPreferences(installPreferences))
+    .catch(()=>console.warn('Game settings unavailable. Standard play is still available.'));
+}
 let route = null;
 let launcher = null;
 let globe, daily, globeStarted = false;
@@ -147,7 +151,7 @@ async function show(next, { replace = false, historyChange = true, library = fal
     app.setAttribute('data-loading-challenge', '');
     document.getElementById('gameTitle').textContent = 'Opening ' + next.label + '…';
     try {
-      const { createChallenge } = await import('./challenges/view.js?v=20261215');
+      const { createChallenge } = await import('./challenges/view.js?v=20261216');
       if (token !== navigation) return;
       controller.openChallenge(createChallenge, next);
     } catch (error) {
@@ -327,6 +331,9 @@ async function startGlobe() {
 const player = document.getElementById('homePlayer');
 const chip = document.getElementById('profileChip');
 if (chip && profileDialog) {
+  const mapPlayer = document.getElementById('mapPlayer');
+  mapPlayer.hidden = false;
+  mapPlayer.onclick = () => chip.click();
   player.hidden = false;
   player.onclick = () => { chip.click(); syncGlobe(); };
   profileDialog.addEventListener('close', syncGlobe);
@@ -418,7 +425,7 @@ const toolsButton = document.getElementById('mapTools');
 const toolsOpen = () => toolsButton.getAttribute('aria-expanded') === 'true';
 toolsButton.onclick = () => toolsButton.setAttribute('aria-expanded', String(!toolsOpen()));
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && toolsOpen()) {
+  if (event.key === 'Escape' && toolsOpen() && !document.querySelector('dialog[open]')) {
     toolsButton.setAttribute('aria-expanded','false');
     toolsButton.focus();
   }
