@@ -168,3 +168,15 @@ test('nine simultaneous answers with polls retain every independent score',async
  }));
  assert.ok(responses.every(response=>response.ok));const saved=JSON.parse((await store.get(r.code)).body);assert.ok(saved.players.every(p=>p.game.state.score===130&&p.lastSeq===1));
 });
+
+test('unauthenticated invite lookup gives the join screen counts without a roster or room write',async()=>{
+ const store=new MemoryStore(),r=ready(room());
+ await store.insert(r);
+ const response=await handle(new Request('http://test/rooms/'+r.code),store,base+3100);
+ const preview=await response.json();
+ assert.equal(preview.playerCount,2);
+ assert.equal(preview.readyCount,2);
+ assert.equal(preview.state,'PLAYING');
+ for(const key of ['players','standings','match','game','you','token','hostPlayerId'])assert.equal(preview[key],undefined);
+ assert.equal((await store.get(r.code)).version,0);
+});

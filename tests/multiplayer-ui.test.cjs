@@ -16,8 +16,8 @@ test('friends UI presents one host plus eight friends from the server capacity',
 
 test('direct invites take precedence over a different stored room', () => {
   assert.match(ui, /if\(room\)\{let invite;try\{invite=service\.prepareInvite\(room\)/);
-  assert.match(ui, /if\(invite\.matchesSession\)\{await service\.resume\(\)/);
-  assert.match(ui, /try\{await joinScreen\(invite\.code\)/);
+  assert.match(ui, /if\(matchesSession\)\{\s*await service\.resume\(\)/);
+  assert.match(ui, /try\{await joinScreen\(invite\.code,/);
   assert.match(ui, /invitationError\(invite\.code,err\)/);
 });
 
@@ -58,4 +58,40 @@ test('first-load multiplayer routes wait for the controller and focus the visibl
   assert.match(ui, /panel\.contains\(document\.activeElement\)/);
   assert.match(ui, /pendingFocusId=target\.id/);
   assert.match(ui, /next\?\.focus\(\{preventScroll:true\}\)/);
+});
+
+test('anonymous invite preview renders counts, accepts a name and respects full or active rooms',async()=>{
+  const vm=require('node:vm');
+  const code='GEOABCDEFGH';
+  const preview={code,kind:'live',state:'LOBBY',config:{family:'conquest',variant:'blitz'},
+    hostName:'Host',playerCount:2,readyCount:1,maxPlayers:9};
+  const input={value:'',focus(){}},handlers={},status={};
+  let html,joined;
+  const context={
+    viewVersion:1,service:{
+      prepareInvite:()=>({code,matchesSession:false}),inspect:async()=>preview,
+      join:async(...args)=>{joined=args}
+    },
+    esc:String,panel:{querySelector:()=>status},document:{getElementById:id=>html.includes('id="'+id+'"')?input:null},
+    bind:(id,fn)=>{handlers[id]=fn},nameValue:()=>input.value,pressEnter(){},home(){},
+    shell:markup=>{html=markup}
+  };
+  vm.runInNewContext(ui.slice(ui.indexOf(' const titles='),ui.indexOf(' function shell('))+
+    ui.slice(ui.indexOf(' function nameField('),ui.indexOf(' function codeField('))+
+    ui.slice(ui.indexOf(' function maxPlayers('),ui.indexOf(' function home('))+
+    ui.slice(ui.indexOf(' async function joinScreen('),ui.indexOf(' function invitationError(')),context);
+  await context.joinScreen(code,'Guest');
+  assert.match(html,/<strong>2<\/strong> \/ 9 players/);
+  assert.match(html,/id="acceptInvite"/);
+  await handlers.acceptInvite();
+  assert.deepEqual(joined,[code,'Guest']);
+  preview.playerCount=9;
+  await context.joinScreen(code);
+  assert.match(html,/ROOM FULL/);
+  assert.doesNotMatch(html,/id="acceptInvite"/);
+  preview.state='PLAYING';
+  await context.joinScreen(code);
+  assert.match(html,/MATCH IN PROGRESS/);
+  assert.match(context.roomStatus({players:[{ready:true,connected:true}]}),/<strong>1<\/strong> ready/);
+  await assert.rejects(context.joinScreen(code,'',{code:'OTHER123'}),/Room details/);
 });

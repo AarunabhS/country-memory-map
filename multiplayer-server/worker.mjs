@@ -59,6 +59,7 @@ export async function handle(request,store,now=Date.now(),env={}){
    if(input.action==='join'){joinRoom(room,{id:newId,tokenHash:newHash,name:input.name},now);p=member(room,newHash);}
    else{if(!authHash)throw new RoomError('SESSION_REQUIRED','Join the room first.',401);p=member(room,authHash);event=roomAction(room,p,input,now);}
   }else if(authHash){p=member(room,authHash);if(p.left||now-p.lastSeenAt>=5000)event=roomAction(room,p,{action:'poll'},now);}
+  else return send({...publicRoom(room,null,now),revision:row.version});
   // Preserve revisions on no-op reads, but persist deadlines and presence changes.
   if(before!==null&&JSON.stringify(room)===before)return send({...publicRoom(room,p,now,event),revision:row.version});
   if(await store.save(room,row.version))return send({...publicRoom(room,p,now,event),revision:row.version+1,...(newToken?{token:newToken}:{})});

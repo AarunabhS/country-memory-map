@@ -422,3 +422,17 @@ test('a pending answer in a departed room does not pause the new room polls',asy
  h.service.clearSession();h.service.session={code:'GEONEWROOM',token:'new',api:localApi};
  await h.service.poll();assert.equal(gets,1);resolveAnswer();await pending;assert.equal(h.service.room.code,'GEONEWROOM');h.service.suspend();
 });
+
+test('a late previous-room poll cannot replace an invite preview',async()=>{
+  let release;
+  const session={code:'GEOOLD123',token:'old',api:hostedApi};
+  const {service,states}=serviceHarness({session,fetchImpl:()=>new Promise(resolve=>{release=resolve})});
+  const pending=service.poll();
+  while(!release)await Promise.resolve();
+  service.prepareInvite('GEONEW456');
+  release(response({code:session.code,revision:3}));
+  await pending;
+  assert.equal(states.length,0);
+  assert.equal(service.session.code,session.code);
+  assert.equal(service.suspended,true);
+});

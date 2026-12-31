@@ -25,9 +25,60 @@
  function codeField(value=''){return `<label>Room code<input id="joinCode" value="${esc(value)}" placeholder="GEOABC123 or paste invite link" maxlength="180" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></label>`;}
  function pressEnter(inputId,buttonId){document.getElementById(inputId)?.addEventListener('keydown',event=>{if(event.key!=='Enter'||event.isComposing)return;event.preventDefault();document.getElementById(buttonId)?.click();});}
  function maxPlayers(data){return Number.isInteger(data?.maxPlayers)&&data.maxPlayers>=2?data.maxPlayers:DEFAULT_MAX_PLAYERS;}
- function roomStatus(data){const capacity=maxPlayers(data),ready=data.players.filter(p=>p.connected&&p.ready).length;return `<div class="friend-room-status" role="status" aria-live="polite"><span><strong>${data.players.length}</strong> / ${capacity} players</span><span><strong>${ready}</strong> ready</span></div><progress class="friend-capacity" max="${capacity}" value="${data.players.length}" aria-label="Room capacity: ${data.players.length} of ${capacity} players"></progress>`;}
+ // Before joining, the service deliberately withholds the member roster.
+ function roomCounts(data){
+  const players=Array.isArray(data.players)?data.players:null;
+  const count=players?players.length:data.playerCount;
+  const ready=players?players.filter(p=>p.connected&&p.ready).length:data.readyCount;
+  const capacity=maxPlayers(data);
+  if(!Number.isInteger(count)||count<0||count>capacity||!Number.isInteger(ready)||ready<0||ready>count)
+   throw new Error('Room details are unavailable. Please try again.');
+  return {count,ready,capacity};
+ }
+ function roomStatus(data){
+  const {count,ready,capacity}=roomCounts(data);
+  return `<div class="friend-room-status" role="status" aria-live="polite"><span><strong>${count}</strong> / ${capacity} players</span><span><strong>${ready}</strong> ready</span></div><progress class="friend-capacity" max="${capacity}" value="${count}" aria-label="Room capacity: ${count} of ${capacity} players"></progress>`;
+ }
  function home(prefillCode=''){pendingReplay=null;panel.hidden=false;board.hidden=true;renderKey='';shell('<h2>Create or join a room</h2><p>Private rooms for you and up to eight friends. No accounts.</p><h3>Create a Room</h3>'+nameField()+'<button id="createFriendRoom" class="primary-button">Create Room &amp; Code</button><div class="friend-divider" aria-hidden="true"><span>OR</span></div><h3>Join a Room</h3>'+codeField(prefillCode)+'<button id="joinFriendRoom" class="primary-button">Join Room</button>'+(service.session?'<button id="activeFriendRoom">My Active Room</button>':'')+'<button id="backSolo">Back to Home</button>');bind('createFriendRoom',()=>service.create(nameValue()));bind('joinFriendRoom',()=>joinScreen(document.getElementById('joinCode').value,nameValue()));bind('activeFriendRoom',()=>service.resume());bind('backSolo',()=>{window.CountryMemoryFriendsActive=false;if(!window.CountryMemoryApp?.requestHostNavigation({type:'home'}))panel.hidden=true;});pressEnter('friendName','createFriendRoom');pressEnter('joinCode','joinFriendRoom');}
- async function joinScreen(rawCode,name=''){const version=viewVersion;const code=service.normalizeCode(rawCode);if(!service.validCode(code))throw new Error('Enter the room code from your invite.');if(service.session?.code===code){await service.resume();if(version!==viewVersion)return;if(service.room?.code===code)return;}const data=await service.inspect(code);if(version!==viewVersion)return;const playing=data.kind==='live'&&['COUNTDOWN','PLAYING'].includes(data.state),full=data.players.length>=maxPlayers(data);shell(`<h2>Join ${esc(data.hostName)}’s room</h2><p>Room <strong class="inline-room-code">${esc(code)}</strong> · ${esc(titles[data.config.family])} · ${esc(modeLabels[data.config.variant]||data.config.variant)}</p>${roomStatus(data)}`+(playing?'<h3>MATCH IN PROGRESS</h3><p>Wait here for the next round.</p><button id="refreshInvite">Wait / Refresh lobby</button>':full?'<h3>ROOM FULL</h3><p>All nine places are taken. Ask the host to make room, then refresh.</p><button id="refreshInvite">Refresh lobby</button>':nameField()+'<button id="acceptInvite" class="primary-button">'+(data.kind==='challenge'?'Join Challenge':'Join Room')+'</button>')+'<button id="newRoom">Create New Room</button>');if(document.getElementById('friendName'))document.getElementById('friendName').value=name;bind('acceptInvite',()=>service.join(code,nameValue()));bind('refreshInvite',()=>joinScreen(code,nameValue()));bind('newRoom',home);pressEnter('friendName','acceptInvite');}
+ async function joinScreen(rawCode,name='',invite=service.prepareInvite(rawCode)){
+  const version=viewVersion;
+  const {code,matchesSession}=invite;
+  if(matchesSession){
+   await service.resume();
+   if(version!==viewVersion||service.room?.code===code)return;
+   if(service.session?.code===code)throw new Error('Reconnecting to your room…');
+  }
+  const status=panel.querySelector('#friendError');
+  if(status)status.textContent='Checking room…';
+  const data=await service.inspect(code);
+  if(version!==viewVersion)return;
+  const {count,capacity}=roomCounts(data);
+  const playing=data.kind==='live'&&['COUNTDOWN','PLAYING'].includes(data.state);
+  const full=count>=capacity;
+  if(!data.config||data.code!==code)throw new Error('Room details are unavailable. Please try again.');
+  const details=`<h2>Join ${esc(data.hostName||'a friend')}’s room</h2><p>Room <strong class="inline-room-code">${esc(code)}</strong> · ${esc(titles[data.config.family]||'Friend game')} · ${esc(modeLabels[data.config.variant]||data.config.variant)}</p>${roomStatus(data)}`;
+  const actions=playing?'<h3>MATCH IN PROGRESS</h3><p>Wait here for the next round.</p><button id="refreshInvite">Wait / Refresh lobby</button>':
+   full?'<h3>ROOM FULL</h3><p>Ask the host to make room, then refresh.</p><button id="refreshInvite">Refresh lobby</button>':
+   nameField()+'<button id="acceptInvite" class="primary-button">'+(data.kind==='challenge'?'Join Challenge':'Join Room')+'</button>';
+  shell(details+actions+'<button id="enterRoomCode">Enter a Different Code</button><button id="newRoom">Create New Room</button>');
+  const input=document.getElementById('friendName');
+  if(input)input.value=name;
+  bind('acceptInvite',async()=>{
+   if(!nameValue().trim()){input.focus();throw new Error('Enter your name to join.');}
+   panel.querySelector('#friendError').textContent='Joining room…';
+   try{await service.join(code,nameValue());}
+   catch(err){
+    if(version!==viewVersion)return;
+    if(['ROOM_FULL','CHALLENGE_FULL','MATCH_ALREADY_STARTED'].includes(err.code))return joinScreen(code,nameValue());
+    throw err;
+   }
+  });
+  bind('refreshInvite',()=>joinScreen(code,name));
+  bind('enterRoomCode',()=>home());
+  bind('newRoom',home);
+  pressEnter('friendName','acceptInvite');
+  (input||document.getElementById('refreshInvite'))?.focus({preventScroll:true});
+ }
  function invitationError(code,err){latest=null;renderKey='';const expired=err?.code==='ROOM_EXPIRED',missing=err?.code==='ROOM_NOT_FOUND';const title=expired?'This room has expired':missing?'Room not found':'Could not open this room';shell(`<h2>${title}</h2><p>${esc(err?.message||'Check your connection and try again.')}</p>${code?`<p>Room code <strong class="inline-room-code">${esc(code)}</strong></p>`:''}<button id="retryInvite" class="primary-button">Try Again</button><button id="enterRoomCode">Enter a Different Code</button><button id="newRoom">Create New Room</button>`);bind('retryInvite',()=>joinScreen(code).catch(error=>invitationError(code,error)));bind('enterRoomCode',()=>home(code));bind('newRoom',home);board.hidden=true;countdown.hidden=true;gameController.blockRemote(true);}
  function options(list,value){return list.map(([v,t])=>`<option value="${esc(v)}"${v===value?' selected':''}>${esc(t)}</option>`).join('');}
  function standings(data){return data.standings.map((p,i)=>`<div class="friend-standing${p.id===data.you?' is-you':''}"><b>${p.dnf?'DNF':p.rank}</b><span>${esc(p.name)}${p.id===data.you?' · you':''}</span><strong>${p.score.toLocaleString()}</strong><small>${p.dnf?'Did not finish':p.finished?'Finished':data.config.family==='conquest'?p.correct+' found':'Q '+p.progress+(data.config.variant==='blitz'?'':' / '+data.config.questionCount)}</small></div>`).join('');}
@@ -87,7 +138,7 @@
  window.CountryMemoryMultiplayer={
   leave,
   get hasSession(){return Boolean(service.session);},
-  async open({room}={}){window.CountryMemoryFriendsActive=true;const version=++viewVersion;shell('<h2>Opening room…</h2><p role="status">Connecting to your room.</p>');renderKey='';if(room){let invite;try{invite=service.prepareInvite(room);}catch(err){invitationError(service.normalizeCode(room),err);return;}if(!invite.matchesSession&&activeGameKey){gameController.exitRemote();activeGameKey=null;board.hidden=true;countdown.hidden=true;}if(invite.matchesSession){await service.resume();if(version!==viewVersion)return;if(service.room?.code===invite.code)return;}try{await joinScreen(invite.code);}catch(err){if(version===viewVersion)invitationError(invite.code,err);}return;}await service.resume();if(version!==viewVersion)return;if(service.room)return;home();},
+  async open({room}={}){window.CountryMemoryFriendsActive=true;const version=++viewVersion;shell('<h2>Opening room…</h2><p role="status">Connecting to your room.</p>');renderKey='';if(room){let invite;try{invite=service.prepareInvite(room);}catch(err){invitationError(service.normalizeCode(room),err);return;}if(!invite.matchesSession&&activeGameKey){gameController.exitRemote();activeGameKey=null;board.hidden=true;countdown.hidden=true;}try{await joinScreen(invite.code,'',invite);}catch(err){if(version===viewVersion)invitationError(invite.code,err);}return;}await service.resume();if(version!==viewVersion)return;if(service.room)return;home();},
   suspend({keepRoom=false}={}){window.CountryMemoryFriendsActive=false;viewVersion++;submitBusy=false;service.suspend({keepAlive:keepRoom||service.background});panel.hidden=true;board.hidden=true;countdown.hidden=true;connection.hidden=true;if(activeGameKey){gameController.exitRemote();activeGameKey=null;}else gameController.blockRemote(true);renderKey="";}
  };
  document.dispatchEvent(new CustomEvent('country-memory-multiplayer-ready'));
